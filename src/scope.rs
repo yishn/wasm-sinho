@@ -7,6 +7,28 @@ use std::{
   ops::Deref,
 };
 
+pub trait SignalLike<T> {
+  type Ref: Deref<Target = T>;
+
+  fn get(&self) -> Self::Ref;
+  fn peek(&self) -> Self::Ref;
+}
+
+impl<T, F> SignalLike<T> for F
+where
+  F: Fn() -> T,
+{
+  type Ref = Box<T>;
+
+  fn get(&self) -> Self::Ref {
+    Box::new(self())
+  }
+
+  fn peek(&self) -> Self::Ref {
+    Box::new(self())
+  }
+}
+
 struct SignalInner {
   effects: Vec<Effect>,
   value: Box<dyn Any>,
@@ -56,11 +78,13 @@ pub struct Signal<T> {
   phantom: PhantomData<T>,
 }
 
-impl<T> Signal<T>
+impl<T> SignalLike<T> for Signal<T>
 where
   T: 'static,
 {
-  pub fn get(&self) -> SignalRef<T> {
+  type Ref = SignalRef<T>;
+
+  fn get(&self) -> Self::Ref {
     GlobalState::with(|s| {
       if let Some(curr_effect) = s.curr_effect
         && !s.curr_untracked
@@ -73,7 +97,7 @@ where
     })
   }
 
-  pub fn peek(&self) -> SignalRef<T> {
+  fn peek(&self) -> Self::Ref {
     SignalRef {
       gen_ref: self.inner.read(),
       phantom: PhantomData,
