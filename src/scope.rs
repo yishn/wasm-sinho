@@ -4,7 +4,6 @@ use std::{
   cell::{Ref, RefCell},
   fmt::{Debug, Display},
   marker::PhantomData,
-  mem,
   ops::Deref,
 };
 
@@ -38,7 +37,7 @@ where
   T: 'static + Debug,
 {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    Debug::fmt(&self, f)
+    Debug::fmt(self.deref(), f)
   }
 }
 
@@ -47,7 +46,7 @@ where
   T: 'static + Display,
 {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    Display::fmt(&self, f)
+    Display::fmt(self.deref(), f)
   }
 }
 
@@ -157,7 +156,7 @@ impl<T> Copy for SignalSetter<T> {}
 struct EffectInner {
   pure: bool,
   clean: Option<Box<dyn FnOnce()>>,
-  run: Box<dyn FnMut() -> Box<dyn FnOnce()>>,
+  run: Box<dyn FnMut() -> Option<Box<dyn FnOnce()>>>,
   deps: Vec<GenerationalBox<SignalInner>>,
   fixed_deps: bool,
 }
@@ -173,9 +172,15 @@ impl Effect {
   }
 
   fn run(&self) {
-    let prev_effect = GlobalState::with_mut(|s| s.curr_effect.replace(*self));
-
     let mut effect_inner = self.inner.write();
+
+    let (prev_effect, prev_untracked) = GlobalState::with_mut(|s| {
+      let result = (s.curr_effect, s.curr_untracked);
+
+      s.curr_effect = Some(*self);
+      s.curr_untracked = effect_inner.fixed_deps;
+      result
+    });
 
     if !effect_inner.fixed_deps {
       // Clean up dependencies and listeners
@@ -186,10 +191,6 @@ impl Effect {
       effect_inner.deps.clear();
     }
 
-    let prev_untracked = GlobalState::with_mut(|s| {
-      mem::replace(&mut s.curr_untracked, effect_inner.fixed_deps)
-    });
-
     drop(effect_inner);
 
     // Run effect
@@ -197,8 +198,7 @@ impl Effect {
     self.clean();
 
     let cleanup = (self.inner.write().run)();
-
-    self.inner.write().clean = Some(cleanup);
+    self.inner.write().clean = cleanup;
 
     // Restore scope state
 
@@ -254,21 +254,21 @@ impl GlobalState {
 }
 
 pub trait Cleanup {
-  fn run(self);
+  fn into_closure(self) -> Option<Box<dyn FnOnce()>>;
 }
 
 impl Cleanup for () {
-  fn run(self) {
-    // No cleanup
+  fn into_closure(self) -> Option<Box<dyn FnOnce()>> {
+    None
   }
 }
 
 impl<F> Cleanup for F
 where
-  F: FnOnce(),
+  F: FnOnce() + 'static,
 {
-  fn run(self) {
-    self();
+  fn into_closure(self) -> Option<Box<dyn FnOnce()>> {
+    Some(Box::new(self))
   }
 }
 
@@ -309,7 +309,7 @@ where
         clean: None,
         run: Box::new(move || {
           let cleanup = f();
-          Box::new(|| cleanup.run())
+          cleanup.into_closure()
         }),
         deps: vec![],
         fixed_deps: false,
