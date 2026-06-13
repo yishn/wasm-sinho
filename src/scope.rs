@@ -215,9 +215,9 @@ impl PartialEq for Effect {
   }
 }
 
-#[derive(Default)]
 struct GlobalState {
-  curr_scope: Scope,
+  _root_owner: Owner,
+  curr_scope: GenerationalBox<Scope>,
   curr_untracked: bool,
   curr_effect: Option<Effect>,
   curr_batch: bool,
@@ -225,6 +225,25 @@ struct GlobalState {
   curr_batch_effects: Vec<Effect>,
   curr_batch_pure_effects: Vec<Effect>,
   pure_effect_flag: bool,
+}
+
+impl Default for GlobalState {
+  fn default() -> Self {
+    let root_owner = Owner::default();
+    let curr_scope = root_owner.insert(Scope::default());
+
+    Self {
+      _root_owner: root_owner,
+      curr_scope,
+      curr_untracked: false,
+      curr_effect: None,
+      curr_batch: false,
+      curr_batch_setters: vec![],
+      curr_batch_effects: vec![],
+      curr_batch_pure_effects: vec![],
+      pure_effect_flag: false,
+    }
+  }
 }
 
 thread_local! {
@@ -275,8 +294,9 @@ where
 #[derive(Default)]
 pub struct Scope {
   owner: Owner,
+  parent: Option<GenerationalBox<Scope>>,
+  subscopes: Vec<GenerationalBox<Scope>>,
   effects: Vec<Effect>,
-  subscopes: Vec<Scope>,
 }
 
 pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
@@ -285,7 +305,7 @@ where
 {
   GlobalState::with(|s| {
     let signal = Signal {
-      inner: s.curr_scope.owner.insert(SignalInner {
+      inner: s.curr_scope.read().owner.insert(SignalInner {
         effects: Default::default(),
         value: Box::new(value),
       }),
@@ -304,7 +324,7 @@ where
   let effect = GlobalState::with_mut(|s| {
     let scope = &mut s.curr_scope;
     let effect = Effect {
-      inner: scope.owner.insert(EffectInner {
+      inner: scope.read().owner.insert(EffectInner {
         pure: s.pure_effect_flag,
         clean: None,
         run: Box::new(move || {
@@ -316,7 +336,7 @@ where
       }),
     };
 
-    scope.effects.push(effect);
+    scope.write().effects.push(effect);
     effect
   });
 
@@ -328,7 +348,7 @@ where
     // won't be called again
 
     GlobalState::with_mut(|s| {
-      s.curr_scope.effects.retain(|&e| e != effect);
+      s.curr_scope.write().effects.retain(|&e| e != effect);
     });
   }
 }
