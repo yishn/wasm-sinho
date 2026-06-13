@@ -1,18 +1,16 @@
-use crate::scope;
 use generational_box::{GenerationalBox, GenerationalRef, Owner};
 use std::{
   any::Any,
   cell::{Ref, RefCell},
   fmt::{Debug, Display},
   marker::PhantomData,
+  mem,
   ops::Deref,
-  rc::Rc,
 };
 
 struct SignalInner {
   effects: Vec<Effect>,
   value: Box<dyn Any>,
-  scope_state: Rc<RefCell<ScopeState>>,
 }
 
 pub struct SignalRef<T> {
@@ -31,7 +29,7 @@ where
       .gen_ref
       .value
       .downcast_ref::<T>()
-      .expect("Signal value has wrong type")
+      .expect("value has wrong type")
   }
 }
 
@@ -63,22 +61,17 @@ impl<T> Signal<T>
 where
   T: 'static,
 {
-  fn scope_state(&self) -> Rc<RefCell<ScopeState>> {
-    self.inner.read().scope_state.clone()
-  }
-
   pub fn get(&self) -> SignalRef<T> {
-    let scope_state = self.scope_state();
-    let scope_state = scope_state.borrow();
+    GlobalState::with(|s| {
+      if let Some(curr_effect) = s.curr_effect
+        && !s.curr_untracked
+      {
+        curr_effect.inner.write().deps.push(self.inner);
+        self.inner.write().effects.push(curr_effect);
+      }
 
-    if let Some(curr_effect) = scope_state.effect
-      && !scope_state.untracked
-    {
-      curr_effect.inner.write().deps.push(self.inner);
-      self.inner.write().effects.push(curr_effect);
-    }
-
-    self.peek()
+      self.peek()
+    })
   }
 
   pub fn peek(&self) -> SignalRef<T> {
@@ -86,6 +79,12 @@ where
       gen_ref: self.inner.read(),
       phantom: PhantomData,
     }
+  }
+}
+
+impl<T> PartialEq for Signal<T> {
+  fn eq(&self, other: &Self) -> bool {
+    GenerationalBox::ptr_eq(&self.inner, &other.inner)
   }
 }
 
@@ -107,23 +106,42 @@ where
   T: 'static,
 {
   pub fn set(&self, value: T) {
-    let scope_state = self.0.scope_state();
-    let mut scope_state = scope_state.borrow_mut();
+    if GlobalState::with(|s| s.curr_batch) {
+      GlobalState::with_mut(|s| {
+        s.curr_batch_setters.push((self.0.inner, Box::new(value)));
 
-    if scope_state.batch {
-      scope_state
-        .batch_setters
-        .push((self.0.inner, Box::new(value)));
-
-      for &effect in &self.0.inner.read().effects {
-        if effect.inner.read().pure {
-          scope_state.batch_pure_effects.push(effect);
-        } else {
-          scope_state.batch_effects.push(effect);
+        for &effect in &self.0.inner.read().effects {
+          if effect.inner.read().pure {
+            s.curr_batch_pure_effects.push(effect);
+          } else {
+            s.curr_batch_effects.push(effect);
+          }
         }
-      }
+      });
     } else {
-      // TODO: start batch
+      use_batch(|| self.set(value));
+    }
+  }
+
+  pub fn update(&self, f: impl FnOnce(&mut T)) {
+    f(&mut self
+      .0
+      .inner
+      .write()
+      .value
+      .downcast_mut()
+      .expect("value has wrong type"));
+
+    if GlobalState::with(|s| s.curr_batch) {
+      GlobalState::with_mut(|s| {
+        for &effect in &self.0.inner.read().effects {
+          if effect.inner.read().pure {
+            s.curr_batch_pure_effects.push(effect);
+          } else {
+            s.curr_batch_effects.push(effect);
+          }
+        }
+      });
     }
   }
 }
@@ -142,7 +160,6 @@ struct EffectInner {
   run: Box<dyn FnMut() -> Box<dyn FnOnce()>>,
   deps: Vec<GenerationalBox<SignalInner>>,
   fixed_deps: bool,
-  scope_state: Rc<RefCell<ScopeState>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -151,20 +168,12 @@ struct Effect {
 }
 
 impl Effect {
-  fn scope_state(&self) -> Rc<RefCell<ScopeState>> {
-    self.inner.read().scope_state.clone()
-  }
-
-  fn clean(&mut self) {
+  fn clean(&self) {
     self.inner.write().clean.take().map(|clean| clean());
   }
 
-  fn run(&mut self) {
-    let scope_state = self.scope_state();
-    let mut scope_state = scope_state.borrow_mut();
-
-    let prev_effect = scope_state.effect.replace(*self);
-    let prev_untracked = scope_state.untracked;
+  fn run(&self) {
+    let prev_effect = GlobalState::with_mut(|s| s.curr_effect.replace(*self));
 
     let mut effect_inner = self.inner.write();
 
@@ -172,16 +181,16 @@ impl Effect {
       // Clean up dependencies and listeners
 
       for &dep in &effect_inner.deps {
-        dep.write().effects.retain(|&effect| {
-          !GenerationalBox::ptr_eq(&effect.inner, &self.inner)
-        });
+        dep.write().effects.retain(|effect| effect != self);
       }
       effect_inner.deps.clear();
     }
 
-    scope_state.untracked = effect_inner.fixed_deps;
+    let prev_untracked = GlobalState::with_mut(|s| {
+      mem::replace(&mut s.curr_untracked, effect_inner.fixed_deps)
+    });
 
-    drop((effect_inner, scope_state));
+    drop(effect_inner);
 
     // Run effect
 
@@ -193,22 +202,55 @@ impl Effect {
 
     // Restore scope state
 
-    let scope_state = self.scope_state();
-    let mut scope_state = scope_state.borrow_mut();
+    GlobalState::with_mut(|s| {
+      s.curr_effect = prev_effect;
+      s.curr_untracked = prev_untracked;
+    });
+  }
+}
 
-    scope_state.effect = prev_effect;
-    scope_state.untracked = prev_untracked;
+impl PartialEq for Effect {
+  fn eq(&self, other: &Self) -> bool {
+    GenerationalBox::ptr_eq(&self.inner, &other.inner)
   }
 }
 
 #[derive(Default)]
-struct ScopeState {
-  untracked: bool,
-  effect: Option<Effect>,
-  batch: bool,
-  batch_setters: Vec<(GenerationalBox<SignalInner>, Box<dyn Any>)>,
-  batch_effects: Vec<Effect>,
-  batch_pure_effects: Vec<Effect>,
+struct GlobalState {
+  curr_scope: Scope,
+  curr_untracked: bool,
+  curr_effect: Option<Effect>,
+  curr_batch: bool,
+  curr_batch_setters: Vec<(GenerationalBox<SignalInner>, Box<dyn Any>)>,
+  curr_batch_effects: Vec<Effect>,
+  curr_batch_pure_effects: Vec<Effect>,
+  pure_effect_flag: bool,
+}
+
+thread_local! {
+  static GLOBAL_STATE: RefCell<GlobalState> = RefCell::new(GlobalState::default());
+}
+
+impl GlobalState {
+  fn with<F, T>(f: F) -> T
+  where
+    F: FnOnce(&GlobalState) -> T,
+  {
+    GLOBAL_STATE.with(|state| {
+      let state = state.borrow();
+      f(&state)
+    })
+  }
+
+  fn with_mut<F, T>(f: F) -> T
+  where
+    F: FnOnce(&mut GlobalState) -> T,
+  {
+    GLOBAL_STATE.with(|state| {
+      let mut state = state.borrow_mut();
+      f(&mut state)
+    })
+  }
 }
 
 pub trait Cleanup {
@@ -235,39 +277,35 @@ pub struct Scope {
   owner: Owner,
   effects: Vec<Effect>,
   subscopes: Vec<Scope>,
-
-  curr_state: Rc<RefCell<ScopeState>>,
 }
 
-impl Scope {
-  pub fn new() -> Self {
-    Self::default()
-  }
-
-  pub fn use_signal<T>(&mut self, value: T) -> (Signal<T>, SignalSetter<T>)
-  where
-    T: 'static,
-  {
+pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
+where
+  T: 'static,
+{
+  GlobalState::with(|s| {
     let signal = Signal {
-      inner: self.owner.insert(SignalInner {
+      inner: s.curr_scope.owner.insert(SignalInner {
         effects: Default::default(),
         value: Box::new(value),
-        scope_state: self.curr_state.clone(),
       }),
       phantom: PhantomData,
     };
 
     (signal, SignalSetter(signal))
-  }
+  })
+}
 
-  pub fn use_effect<F, C>(&mut self, mut f: F)
-  where
-    F: FnMut() -> C + 'static,
-    C: Cleanup + 'static,
-  {
-    let mut effect = Effect {
-      inner: self.owner.insert(EffectInner {
-        pure: false,
+pub fn use_effect<F, C>(mut f: F)
+where
+  F: FnMut() -> C + 'static,
+  C: Cleanup + 'static,
+{
+  let effect = GlobalState::with_mut(|s| {
+    let scope = &mut s.curr_scope;
+    let effect = Effect {
+      inner: scope.owner.insert(EffectInner {
+        pure: s.pure_effect_flag,
         clean: None,
         run: Box::new(move || {
           let cleanup = f();
@@ -275,84 +313,85 @@ impl Scope {
         }),
         deps: vec![],
         fixed_deps: false,
-        scope_state: self.curr_state.clone(),
       }),
     };
 
-    self.effects.push(effect);
-    effect.run();
+    scope.effects.push(effect);
+    effect
+  });
 
-    let effect_inner = effect.inner.read();
-    if !effect_inner.deps.is_empty() && effect_inner.clean.is_none() {
-      // Optimization: Destroy effect since there's no cleanup and this effect
-      // won't be called again
+  effect.run();
 
-      self
-        .effects
-        .retain(|&e| !GenerationalBox::ptr_eq(&e.inner, &effect.inner));
-    }
+  let effect_inner = effect.inner.read();
+  if !effect_inner.deps.is_empty() && effect_inner.clean.is_none() {
+    // Optimization: Destroy effect since there's no cleanup and this effect
+    // won't be called again
+
+    GlobalState::with_mut(|s| {
+      s.curr_scope.effects.retain(|&e| e != effect);
+    });
   }
+}
 
-  pub fn flush_batch(&mut self) {
-    while {
-      let curr_state = self.curr_state.borrow();
-      curr_state.batch
-        && curr_state.batch_setters.len()
-          + curr_state.batch_effects.len()
-          + curr_state.batch_pure_effects.len()
-          > 0
-    } {
+pub fn flush_batch() {
+  while GlobalState::with(|s| {
+    s.curr_batch
+      && s.curr_batch_setters.len()
+        + s.curr_batch_effects.len()
+        + s.curr_batch_pure_effects.len()
+        > 0
+  }) {
+    let next_effect = GlobalState::with_mut(|s| {
       // Clean effect subscope
 
-      let mut curr_state = self.curr_state.borrow_mut();
-
-      for effect in &mut curr_state.batch_effects {
+      for effect in &mut s.curr_batch_effects {
         effect.clean();
       }
 
       // Run signal updates
 
-      for (signal, value) in curr_state.batch_setters.drain(0..) {
+      for (signal, value) in s.curr_batch_setters.drain(0..) {
         signal.write().value = value;
       }
 
       // Run next effect
 
-      let mut effect = curr_state.batch_pure_effects.drain(0..1).next();
+      let next_effect = s
+        .curr_batch_pure_effects
+        .drain(0..1)
+        .next()
+        .or_else(|| s.curr_batch_effects.drain(0..1).next());
 
-      if effect.is_none() {
-        effect = curr_state.batch_effects.drain(0..1).next();
-      }
+      next_effect
+    });
 
-      drop(curr_state);
-
-      if let Some(mut effect) = effect {
-        effect.run();
-      }
+    if let Some(next_effect) = next_effect {
+      next_effect.run();
     }
   }
+}
 
-  pub fn use_batch<F, T>(&mut self, f: F) -> T
-  where
-    F: FnOnce() -> T,
-  {
-    let mut curr_state = self.curr_state.borrow_mut();
-
-    if curr_state.batch {
-      return f();
-    }
-
-    curr_state.batch = true;
-    curr_state.batch_setters = vec![];
-    curr_state.batch_effects = vec![];
-    curr_state.batch_pure_effects = vec![];
-
-    drop(curr_state);
-
-    let result = f();
-    self.flush_batch();
-
-    self.curr_state.borrow_mut().batch = false;
-    result
+pub fn use_batch<F, T>(f: F) -> T
+where
+  F: FnOnce() -> T,
+{
+  if GlobalState::with(|s| s.curr_batch) {
+    return f();
   }
+
+  GlobalState::with_mut(|s| {
+    s.curr_batch = true;
+    s.curr_batch_setters = vec![];
+    s.curr_batch_effects = vec![];
+    s.curr_batch_pure_effects = vec![];
+  });
+
+  let result = f();
+  flush_batch();
+
+  GlobalState::with_mut(|s| {
+    s.curr_batch = false;
+  });
+
+  result
 }
