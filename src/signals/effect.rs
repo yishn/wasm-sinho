@@ -1,7 +1,10 @@
-use super::{GlobalState, Signal, SignalInner, SignalLike, Unknown};
+use super::{
+  GlobalState, ScopeId, Signal, SignalInner, SignalLike, Unknown, use_batch,
+};
 use generational_box::GenerationalBox;
 
 pub(super) struct EffectInner {
+  pub scope: ScopeId,
   pub pure: bool,
   pub clean: Option<Box<dyn FnOnce()>>,
   pub run: Box<dyn FnMut() -> Option<Box<dyn FnOnce()>>>,
@@ -27,6 +30,7 @@ impl Effect {
     let result = Self {
       inner: GlobalState::with(|s| {
         s.current_scope().owner.insert(EffectInner {
+          scope: s.curr_scope_id,
           pure,
           clean: None,
           run: Box::new(move || {
@@ -47,7 +51,16 @@ impl Effect {
   }
 
   pub fn clean(&self) {
-    self.inner.write().clean.take().map(|clean| clean());
+    GlobalState::with(|s| {
+      s.scope(self.inner.read().scope).and_then(|scope| {
+        self
+          .inner
+          .write()
+          .clean
+          .take()
+          .map(|clean| scope.run(|| use_batch(clean)))
+      })
+    });
   }
 
   pub fn run(&self) {
@@ -68,21 +81,26 @@ impl Effect {
         dep.inner.write().effects.retain(|effect| effect != self);
       }
       effect_inner.deps.clear();
+    } else {
+      // Track specified dependencies
+
+      for &dep in &effect_inner.deps {
+        dep.get();
+      }
     }
 
     drop(effect_inner);
-
-    // Track specified dependencies
-
-    for &dep in &self.inner.read().deps {
-      dep.get();
-    }
 
     // Run effect
 
     self.clean();
 
-    let cleanup = (self.inner.write().run)();
+    let f = &mut self.inner.write().run;
+    let cleanup = GlobalState::with(|s| {
+      s.scope(self.inner.read().scope)
+        .and_then(|scope| scope.run(|| use_batch(f)))
+    });
+
     self.inner.write().clean = cleanup;
 
     // Restore scope state

@@ -131,6 +131,22 @@ impl Scope {
       }
     });
   }
+
+  pub(super) fn run<T>(&self, f: impl FnOnce() -> T) -> T {
+    let prev_scope = GlobalState::with_mut(|s| {
+      let prev_scope = s.curr_scope;
+      s.curr_scope = self.id;
+      prev_scope
+    });
+
+    let result = f();
+
+    GlobalState::with_mut(|s| {
+      s.curr_scope = prev_scope;
+    });
+
+    result
+  }
 }
 
 pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
