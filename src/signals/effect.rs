@@ -26,7 +26,7 @@ impl Effect {
   {
     let result = Self {
       inner: GlobalState::with(|s| {
-        s.curr_scope.read().owner.insert(EffectInner {
+        s.current_scope().owner.insert(EffectInner {
           pure,
           clean: None,
           run: Box::new(move || {
@@ -40,7 +40,7 @@ impl Effect {
     };
 
     GlobalState::with_mut(|s| {
-      s.curr_scope.write().effects.push(result);
+      s.current_scope_mut().effects.push(result);
     });
 
     result

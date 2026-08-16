@@ -61,7 +61,7 @@ where
   pub(super) fn new(value: T) -> Self {
     Self {
       inner: GlobalState::with(|s| {
-        s.curr_scope.read().owner.insert(SignalInner {
+        s.current_scope().owner.insert(SignalInner {
           value: Box::new(value),
           effects: vec![],
         })

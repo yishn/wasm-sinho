@@ -1,10 +1,24 @@
 use super::{Cleanup, Effect, Signal, SignalInner, SignalSetter, Unknown};
 use generational_box::{GenerationalBox, Owner};
-use std::{any::Any, cell::RefCell, marker::PhantomData};
+use std::{
+  any::Any, cell::RefCell, collections::HashMap, marker::PhantomData, ops::Add,
+};
+
+#[derive(Debug, Default, Clone, Copy, Hash, PartialEq, Eq)]
+pub(super) struct ScopeId(usize);
+
+impl Add<usize> for ScopeId {
+  type Output = ScopeId;
+
+  fn add(self, rhs: usize) -> Self::Output {
+    ScopeId(self.0 + rhs)
+  }
+}
 
 pub(super) struct GlobalState {
-  pub _root_owner: Owner,
-  pub curr_scope: GenerationalBox<Scope>,
+  pub scopes: HashMap<ScopeId, Scope>,
+  pub curr_scope_id: ScopeId,
+  pub curr_scope: ScopeId,
   pub curr_untracked: bool,
   pub curr_effect: Option<Effect>,
   pub curr_batch: bool,
@@ -15,12 +29,13 @@ pub(super) struct GlobalState {
 
 impl Default for GlobalState {
   fn default() -> Self {
-    let root_owner = Owner::default();
-    let curr_scope = root_owner.insert(Scope::default());
+    let mut scopes = HashMap::new();
+    scopes.insert(ScopeId(0), Scope::default());
 
     Self {
-      _root_owner: root_owner,
-      curr_scope,
+      scopes,
+      curr_scope_id: ScopeId(0),
+      curr_scope: ScopeId(0),
       curr_untracked: false,
       curr_effect: None,
       curr_batch: false,
@@ -28,6 +43,24 @@ impl Default for GlobalState {
       curr_batch_effects: vec![],
       curr_batch_pure_effects: vec![],
     }
+  }
+}
+
+impl GlobalState {
+  pub fn scope(&self, id: ScopeId) -> Option<&Scope> {
+    self.scopes.get(&id)
+  }
+
+  pub fn scope_mut(&mut self, id: ScopeId) -> Option<&mut Scope> {
+    self.scopes.get_mut(&id)
+  }
+
+  pub fn current_scope(&self) -> &Scope {
+    self.scope(self.curr_scope).unwrap()
+  }
+
+  pub fn current_scope_mut(&mut self) -> &mut Scope {
+    self.scope_mut(self.curr_scope).unwrap()
   }
 }
 
@@ -109,7 +142,7 @@ where
     // won't be called again
 
     GlobalState::with_mut(|s| {
-      s.curr_scope.write().effects.retain(|&e| e != effect);
+      s.current_scope_mut().effects.retain(|&e| e != effect);
     });
   }
 }
