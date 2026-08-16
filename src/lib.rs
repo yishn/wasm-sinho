@@ -1,5 +1,5 @@
 mod props;
-mod scope;
+mod signals;
 
 pub use props::*;
-pub use scope::*;
+pub use signals::*;
