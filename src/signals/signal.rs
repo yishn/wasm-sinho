@@ -1,6 +1,7 @@
 use super::{Effect, GlobalState, use_batch, use_effect};
 use generational_box::{GenerationalBox, GenerationalRef};
 use std::{any::Any, cell::Ref, fmt::Debug, marker::PhantomData, ops::Deref};
+use crate::signals::use_pure_effect;
 
 #[non_exhaustive]
 pub enum SignalRef<T> {
@@ -171,23 +172,28 @@ where
     }
   }
 
-  pub fn set(&self, value: T) {
-    let signal = self.0;
+  pub fn force_set(&self, value: T) {
+    self.0.inner.write().value = Box::new(value)
+  }
 
-    self.queue(move || signal.inner.write().value = Box::new(value));
+  pub fn set(&self, value: T) {
+    let this = *self;
+    self.queue(move || this.force_set(value));
+  }
+
+  pub fn force_update(&self, f: impl FnOnce(&mut T) + 'static) {
+    f(&mut self
+      .0
+      .inner
+      .write()
+      .value
+      .downcast_mut()
+      .expect("value has wrong type"))
   }
 
   pub fn update(&self, f: impl FnOnce(&mut T) + 'static) {
-    let signal = self.0;
-
-    self.queue(move || {
-      f(&mut signal
-        .inner
-        .write()
-        .value
-        .downcast_mut()
-        .expect("value has wrong type"))
-    });
+    let this = *self;
+    self.queue(move || this.force_update(f));
   }
 }
 
@@ -211,11 +217,22 @@ pub fn use_memo<T>(mut f: impl FnMut() -> T + 'static) -> Signal<T>
 where
   T: 'static,
 {
-  let (memo, set_memo) = use_signal(None);
+  let memo = Signal::new(None::<T>);
+  let memo = Signal::<T> {
+    inner: memo.inner,
+    phantom: PhantomData,
+  };
+  let set_memo = SignalSetter(memo);
+
   let mut first_time = true;
 
-  use_effect(move || {
-    set_memo.set(Some(f()));
+  use_pure_effect(move || {
+    if first_time {
+      set_memo.force_set(f());
+    } else {
+      set_memo.set(f());
+    }
+
     first_time = false;
   });
 

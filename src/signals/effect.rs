@@ -200,7 +200,7 @@ where
   use_effect_inner(f, false, None::<()>);
 }
 
-fn use_pure_effect<F, C>(mut f: F)
+pub(super) fn use_pure_effect<F, C>(mut f: F)
 where
   F: FnMut() -> C + 'static,
   C: Cleanup + 'static,
