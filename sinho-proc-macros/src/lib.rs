@@ -1,3 +1,5 @@
+#![allow(unused_variables)]
+
 use proc_macro::TokenStream;
 
 #[proc_macro]
