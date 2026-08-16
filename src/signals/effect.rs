@@ -1,6 +1,4 @@
-use super::{
-  GlobalState, ScopeId, Signal, SignalInner, SignalLike, Unknown, use_batch,
-};
+use super::{GlobalState, ScopeId, Signal, SignalLike, Unknown, use_batch};
 use generational_box::GenerationalBox;
 
 pub trait Deps {
@@ -171,7 +169,7 @@ where
   }
 }
 
-fn use_effect_inner<F, C, D>(mut f: F, pure: bool, deps: Option<D>)
+fn use_effect_inner<F, C, D>(f: F, pure: bool, deps: Option<D>)
 where
   F: FnMut() -> C + 'static,
   C: Cleanup + 'static,
@@ -192,7 +190,7 @@ where
   }
 }
 
-pub fn use_effect<F, C>(mut f: F)
+pub fn use_effect<F, C>(f: F)
 where
   F: FnMut() -> C + 'static,
   C: Cleanup + 'static,
@@ -200,7 +198,7 @@ where
   use_effect_inner(f, false, None::<()>);
 }
 
-pub(super) fn use_pure_effect<F, C>(mut f: F)
+pub(super) fn use_pure_effect<F, C>(f: F)
 where
   F: FnMut() -> C + 'static,
   C: Cleanup + 'static,
@@ -208,7 +206,7 @@ where
   use_effect_inner(f, true, None::<()>);
 }
 
-pub fn use_effect_with_deps<F, C, D>(mut f: F, deps: D)
+pub fn use_effect_with_deps<F, C, D>(f: F, deps: D)
 where
   F: FnMut() -> C + 'static,
   C: Cleanup + 'static,

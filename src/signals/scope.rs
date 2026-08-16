@@ -1,9 +1,6 @@
-use super::{Cleanup, Effect, Signal, SignalInner, SignalSetter, Unknown};
-use generational_box::{GenerationalBox, Owner};
-use std::{
-  any::Any, cell::RefCell, collections::HashMap, fmt::Debug,
-  marker::PhantomData,
-};
+use super::Effect;
+use generational_box::Owner;
+use std::{cell::RefCell, collections::HashMap, fmt::Debug};
 
 #[derive(Debug, Default, Clone, Copy, Hash, PartialEq, Eq)]
 pub(super) struct ScopeId(usize);

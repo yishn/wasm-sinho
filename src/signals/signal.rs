@@ -1,7 +1,7 @@
-use super::{Effect, GlobalState, use_batch, use_effect};
+use super::{Effect, GlobalState, use_batch};
 use crate::signals::use_pure_effect;
 use generational_box::{GenerationalBox, GenerationalRef};
-use std::{any::Any, cell::Ref, fmt::Debug, marker::PhantomData, ops::Deref, rc::Rc};
+use std::{any::Any, cell::Ref, fmt::Debug, marker::PhantomData, ops::Deref};
 
 #[non_exhaustive]
 pub enum SignalRef<T> {
@@ -31,20 +31,26 @@ pub trait SignalLike {
   type Target;
 
   fn get(&self) -> SignalRef<Self::Target>;
-}
 
-impl<T, F> SignalLike for F
-where
-  F: Fn() -> T,
-{
-  type Target = T;
+  fn peek(&self) -> SignalRef<Self::Target> {
+    let prev_untracked = GlobalState::with_mut(|s| {
+      let prev_untracked = s.curr_untracked;
+      s.curr_untracked = false;
 
-  fn get(&self) -> SignalRef<T> {
-    SignalRef::Owned(self())
+      prev_untracked
+    });
+
+    let result = self.get();
+
+    GlobalState::with_mut(|s| {
+      s.curr_untracked = prev_untracked;
+    });
+
+    result
   }
 }
 
-impl<T, F> SignalLike for Rc<F>
+impl<T, F> SignalLike for &F
 where
   F: Fn() -> T,
 {
@@ -103,23 +109,6 @@ where
     }
   }
 
-  pub fn get(&self) -> SignalRef<T> {
-    GlobalState::with(|s| {
-      if let Some(curr_effect) = s.curr_effect
-        && !s.curr_untracked
-      {
-        curr_effect.inner.write().sources.push(self.type_erased());
-        self.inner.write().effects.push(curr_effect);
-      }
-
-      self.peek()
-    })
-  }
-
-  pub fn peek(&self) -> SignalRef<T> {
-    SignalRef::Signal(self.inner.read())
-  }
-
   pub(super) fn type_erased(&self) -> Signal<Unknown> {
     Signal {
       inner: self.inner,
@@ -135,7 +124,16 @@ where
   type Target = T;
 
   fn get(&self) -> SignalRef<T> {
-    Signal::get(self)
+    GlobalState::with(|s| {
+      if let Some(curr_effect) = s.curr_effect
+        && !s.curr_untracked
+      {
+        curr_effect.inner.write().sources.push(self.type_erased());
+        self.inner.write().effects.push(curr_effect);
+      }
+    });
+
+    SignalRef::Signal(self.inner.read())
   }
 }
 
