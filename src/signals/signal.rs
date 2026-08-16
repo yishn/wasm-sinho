@@ -123,11 +123,13 @@ impl<T> SignalSetter<T>
 where
   T: 'static,
 {
-  pub fn set(&self, value: T) {
+  fn queue(&self, f: impl FnOnce() + 'static) {
     if GlobalState::with(|s| s.curr_batch) {
       GlobalState::with_mut(|s| {
-        s.curr_batch_setters
-          .push((self.0.erase_type(), Box::new(value)));
+        s.curr_batch_updaters.push(Box::new({
+          let signal = self.0;
+          move || signal.inner.write().value = Box::new(f)
+        }));
 
         for &effect in &self.0.inner.read().effects {
           if effect.inner.read().pure {
@@ -138,30 +140,27 @@ where
         }
       });
     } else {
-      use_batch(|| self.set(value));
+      use_batch(|| self.queue(f));
     }
   }
 
-  pub fn update(&self, f: impl FnOnce(&mut T)) {
-    f(&mut self
-      .0
-      .inner
-      .write()
-      .value
-      .downcast_mut()
-      .expect("value has wrong type"));
+  pub fn set(&self, value: T) {
+    let signal = self.0;
 
-    if GlobalState::with(|s| s.curr_batch) {
-      GlobalState::with_mut(|s| {
-        for &effect in &self.0.inner.read().effects {
-          if effect.inner.read().pure {
-            s.curr_batch_pure_effects.push(effect);
-          } else {
-            s.curr_batch_effects.push(effect);
-          }
-        }
-      });
-    }
+    self.queue(move || signal.inner.write().value = Box::new(value));
+  }
+
+  pub fn update(&self, f: impl FnOnce(&mut T) + 'static) {
+    let signal = self.0;
+
+    self.queue(move || {
+      f(&mut signal
+        .inner
+        .write()
+        .value
+        .downcast_mut()
+        .expect("value has wrong type"))
+    });
   }
 }
 

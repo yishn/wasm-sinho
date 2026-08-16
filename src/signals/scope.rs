@@ -8,7 +8,7 @@ pub(super) struct GlobalState {
   pub curr_untracked: bool,
   pub curr_effect: Option<Effect>,
   pub curr_batch: bool,
-  pub curr_batch_setters: Vec<(Signal<Unknown>, Box<dyn Any>)>,
+  pub curr_batch_updaters: Vec<Box<dyn FnOnce()>>,
   pub curr_batch_effects: Vec<Effect>,
   pub curr_batch_pure_effects: Vec<Effect>,
 }
@@ -24,7 +24,7 @@ impl Default for GlobalState {
       curr_untracked: false,
       curr_effect: None,
       curr_batch: false,
-      curr_batch_setters: vec![],
+      curr_batch_updaters: vec![],
       curr_batch_effects: vec![],
       curr_batch_pure_effects: vec![],
     }
@@ -117,7 +117,7 @@ where
 pub fn flush_batch() {
   while GlobalState::with(|s| {
     s.curr_batch
-      && s.curr_batch_setters.len()
+      && s.curr_batch_updaters.len()
         + s.curr_batch_effects.len()
         + s.curr_batch_pure_effects.len()
         > 0
@@ -131,8 +131,8 @@ pub fn flush_batch() {
 
       // Run signal updates
 
-      for (signal, value) in s.curr_batch_setters.drain(0..) {
-        signal.inner.write().value = value;
+      for updater in s.curr_batch_updaters.drain(0..) {
+        updater();
       }
 
       // Run next effect
@@ -162,7 +162,7 @@ where
 
   GlobalState::with_mut(|s| {
     s.curr_batch = true;
-    s.curr_batch_setters = vec![];
+    s.curr_batch_updaters = vec![];
     s.curr_batch_effects = vec![];
     s.curr_batch_pure_effects = vec![];
   });
