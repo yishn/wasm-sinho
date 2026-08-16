@@ -1,13 +1,24 @@
 use super::Effect;
 use generational_box::Owner;
-use std::{cell::RefCell, collections::HashMap, fmt::Debug};
+use std::{cell::RefCell, collections::HashMap, fmt::Debug, fs::TryLockError};
+
+thread_local! {
+  static _SCOPES: RefCell<HashMap<ScopeId, Scope>> = RefCell::new(HashMap::new());
+  static _GLOBAL_STATE: RefCell<GlobalState> = RefCell::new(GlobalState::default());
+}
+
+pub(super) static SCOPES: &'static std::thread::LocalKey<
+  RefCell<HashMap<ScopeId, Scope>>,
+> = &_SCOPES;
+pub(super) static GLOBAL_STATE: &'static std::thread::LocalKey<
+  RefCell<GlobalState>,
+> = &_GLOBAL_STATE;
 
 #[derive(Debug, Default, Clone, Copy, Hash, PartialEq, Eq)]
 pub(super) struct ScopeId(usize);
 
 pub(super) struct GlobalState {
-  pub scopes: HashMap<ScopeId, Scope>,
-  pub curr_scope_id: ScopeId,
+  pub scope_id_counter: ScopeId,
   pub curr_scope: ScopeId,
   pub curr_untracked: bool,
   pub curr_effect: Option<Effect>,
@@ -20,12 +31,13 @@ pub(super) struct GlobalState {
 impl Default for GlobalState {
   fn default() -> Self {
     let id = ScopeId(0);
-    let mut scopes = HashMap::new();
-    scopes.insert(id, Scope::new(id, None));
+
+    GlobalContainer::with_mut(SCOPES, |scopes| {
+      scopes.insert(id, Scope::new(id, None));
+    });
 
     Self {
-      scopes,
-      curr_scope_id: id,
+      scope_id_counter: id,
       curr_scope: id,
       curr_untracked: false,
       curr_effect: None,
@@ -37,44 +49,54 @@ impl Default for GlobalState {
   }
 }
 
-impl GlobalState {
-  pub fn scope(&self, id: ScopeId) -> Option<&Scope> {
-    self.scopes.get(&id)
-  }
-
-  pub fn scope_mut(&mut self, id: ScopeId) -> Option<&mut Scope> {
-    self.scopes.get_mut(&id)
-  }
-
-  pub fn current_scope(&self) -> &Scope {
-    self.scope(self.curr_scope).unwrap()
-  }
-
-  pub fn current_scope_mut(&mut self) -> &mut Scope {
-    self.scope_mut(self.curr_scope).unwrap()
-  }
+pub(super) fn with_scope<T>(
+  id: ScopeId,
+  f: impl FnOnce(Option<&Scope>) -> T,
+) -> T {
+  GlobalContainer::with(SCOPES, |scopes| f(scopes.get(&id)))
 }
 
-thread_local! {
-  static GLOBAL_STATE: RefCell<GlobalState> = RefCell::new(GlobalState::default());
+pub(super) fn with_scope_mut<T>(
+  id: ScopeId,
+  f: impl FnOnce(Option<&mut Scope>) -> T,
+) -> T {
+  GlobalContainer::with_mut(SCOPES, |scopes| f(scopes.get_mut(&id)))
 }
 
-impl GlobalState {
-  pub(super) fn with<F, T>(f: F) -> T
+pub(super) fn with_current_scope<T>(f: impl FnOnce(&Scope) -> T) -> T {
+  let id = GlobalContainer::with(GLOBAL_STATE, |s| s.curr_scope);
+  with_scope(id, |x| f(x.unwrap()))
+}
+
+pub(super) fn with_current_scope_mut<T>(f: impl FnOnce(&mut Scope) -> T) -> T {
+  let id = GlobalContainer::with(GLOBAL_STATE, |s| s.curr_scope);
+  with_scope_mut(id, |x| f(x.unwrap()))
+}
+
+pub(super) struct GlobalContainer;
+
+impl GlobalContainer {
+  pub(super) fn with<F, T, U>(
+    var: &'static std::thread::LocalKey<RefCell<T>>,
+    f: F,
+  ) -> U
   where
-    F: FnOnce(&GlobalState) -> T,
+    F: FnOnce(&T) -> U,
   {
-    GLOBAL_STATE.with(|state| {
+    var.with(|state| {
       let state = state.borrow();
       f(&state)
     })
   }
 
-  pub(super) fn with_mut<F, T>(f: F) -> T
+  pub(super) fn with_mut<F, T, U>(
+    var: &'static std::thread::LocalKey<RefCell<T>>,
+    f: F,
+  ) -> U
   where
-    F: FnOnce(&mut GlobalState) -> T,
+    F: FnOnce(&mut T) -> U,
   {
-    GLOBAL_STATE.with(|state| {
+    var.with(|state| {
       let mut state = state.borrow_mut();
       f(&mut state)
     })
@@ -112,12 +134,13 @@ impl Scope {
   }
 
   pub(super) fn run<T>(&self, f: impl FnOnce() -> T) -> T {
-    let prev_scope =
-      GlobalState::with_mut(|s| std::mem::replace(&mut s.curr_scope, self.id));
+    let prev_scope = GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+      std::mem::replace(&mut s.curr_scope, self.id)
+    });
 
     let result = f();
 
-    GlobalState::with_mut(|s| {
+    GlobalContainer::with_mut(GLOBAL_STATE, |s| {
       s.curr_scope = prev_scope;
     });
 
@@ -128,7 +151,9 @@ impl Scope {
 impl Drop for Scope {
   fn drop(&mut self) {
     for id in self.subscopes.drain(..).rev() {
-      if let Some(scope) = GlobalState::with_mut(|s| s.scopes.remove(&id)) {
+      if let Some(scope) =
+        GlobalContainer::with_mut(SCOPES, |scopes| scopes.remove(&id))
+      {
         drop(scope);
       }
     }
@@ -137,23 +162,25 @@ impl Drop for Scope {
       effect.clean();
     }
 
-    GlobalState::with_mut(|s| {
-      if let Some(parent) = self.parent.and_then(|id| s.scope_mut(id)) {
-        parent.subscopes.retain(|&id| id != self.id);
-      }
-    });
+    if let Some(id) = self.parent {
+      with_scope_mut(id, |parent| {
+        parent.map(|parent| {
+          parent.subscopes.retain(|&id| id != self.id);
+        })
+      });
+    }
   }
 }
 
 pub fn flush_batch() {
-  while GlobalState::with(|s| {
+  while GlobalContainer::with(GLOBAL_STATE, |s| {
     s.curr_batch
       && s.curr_batch_updaters.len()
         + s.curr_batch_effects.len()
         + s.curr_batch_priority_effects.len()
         > 0
   }) {
-    let next_effect = GlobalState::with_mut(|s| {
+    let next_effect = GlobalContainer::with_mut(GLOBAL_STATE, |s| {
       // Clean effect subscope
 
       for effect in &mut s.curr_batch_effects {
@@ -187,11 +214,11 @@ pub fn use_batch<F, T>(f: F) -> T
 where
   F: FnOnce() -> T,
 {
-  if GlobalState::with(|s| s.curr_batch) {
+  if GlobalContainer::with(GLOBAL_STATE, |s| s.curr_batch) {
     return f();
   }
 
-  GlobalState::with_mut(|s| {
+  GlobalContainer::with_mut(GLOBAL_STATE, |s| {
     s.curr_batch = true;
     s.curr_batch_updaters = vec![];
     s.curr_batch_effects = vec![];
@@ -201,20 +228,20 @@ where
   let result = f();
   flush_batch();
 
-  GlobalState::with_mut(|s| {
+  GlobalContainer::with_mut(GLOBAL_STATE, |s| {
     s.curr_batch = false;
   });
 
   result
 }
 
-pub fn use_subscope<T>(f: impl FnMut() -> T) -> (T, impl FnOnce()) {
+pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, impl FnOnce()) {
   let (
     prev_batch,
     prev_batch_updaters,
     prev_batch_effects,
     prev_batch_priority_effects,
-  ) = GlobalState::with_mut(|s| {
+  ) = GlobalContainer::with_mut(GLOBAL_STATE, |s| {
     (
       std::mem::replace(&mut s.curr_batch, false),
       std::mem::take(&mut s.curr_batch_updaters),
@@ -223,25 +250,24 @@ pub fn use_subscope<T>(f: impl FnMut() -> T) -> (T, impl FnOnce()) {
     )
   });
 
-  let scope = GlobalState::with_mut(|s| {
+  let scope = GlobalContainer::with_mut(GLOBAL_STATE, |s| {
     let id = {
-      s.curr_scope_id.0 += 1;
-      s.curr_scope_id
+      s.scope_id_counter.0 += 1;
+      s.scope_id_counter
     };
-    let scope = Scope::new(id, Some(s.curr_scope));
 
-    let parent = s.current_scope_mut();
-    parent.subscopes.push(id);
+    Scope::new(id, Some(s.curr_scope))
+  });
+  let id = scope.id;
 
-    scope
+  with_current_scope_mut(|parent| parent.subscopes.push(id));
+
+  let result = GlobalContainer::with_mut(SCOPES, |scopes| {
+    scopes.insert(id, scope);
+    scopes.get(&id).unwrap().run(f)
   });
 
-  let id = scope.id;
-  let result = scope.run(f);
-
-  GlobalState::with_mut(move |s| {
-    s.scopes.insert(id, scope);
-
+  GlobalContainer::with_mut(GLOBAL_STATE, move |s| {
     s.curr_batch = prev_batch;
     s.curr_batch_updaters = prev_batch_updaters;
     s.curr_batch_effects = prev_batch_effects;
@@ -249,8 +275,8 @@ pub fn use_subscope<T>(f: impl FnMut() -> T) -> (T, impl FnOnce()) {
   });
 
   (result, move || {
-    GlobalState::with_mut(|s| {
-      s.scopes.remove(&id);
+    GlobalContainer::with_mut(SCOPES, |scopes| {
+      scopes.remove(&id);
     })
   })
 }

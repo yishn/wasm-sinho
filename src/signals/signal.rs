@@ -1,4 +1,7 @@
-use super::{Effect, GlobalState, use_batch, use_priority_effect};
+use super::{
+  Effect, GLOBAL_STATE, GlobalContainer, GlobalState, use_batch,
+  use_priority_effect, with_current_scope,
+};
 use generational_box::{GenerationalBox, GenerationalRef, GenerationalRefMut};
 use std::{
   any::Any,
@@ -43,7 +46,7 @@ pub trait SignalLike {
   fn get(&self) -> SignalRef<Self::Target>;
 
   fn peek(&self) -> SignalRef<Self::Target> {
-    let prev_untracked = GlobalState::with_mut(|s| {
+    let prev_untracked = GlobalContainer::with_mut(GLOBAL_STATE, |s| {
       let prev_untracked = s.curr_untracked;
       s.curr_untracked = false;
 
@@ -52,7 +55,7 @@ pub trait SignalLike {
 
     let result = self.get();
 
-    GlobalState::with_mut(|s| {
+    GlobalContainer::with_mut(GLOBAL_STATE, |s| {
       s.curr_untracked = prev_untracked;
     });
 
@@ -87,8 +90,8 @@ where
 {
   pub(super) fn new(value: T) -> Self {
     Self {
-      inner: GlobalState::with(|s| {
-        s.current_scope().owner.insert(SignalInner {
+      inner: with_current_scope(|scope| {
+        scope.owner.insert(SignalInner {
           value: Box::new(value),
           effects: vec![],
         })
@@ -112,7 +115,7 @@ where
   type Target = T;
 
   fn get(&self) -> SignalRef<T> {
-    GlobalState::with(|s| {
+    GlobalContainer::with(GLOBAL_STATE, |s| {
       if let Some(curr_effect) = s.curr_effect
         && !s.curr_untracked
       {
@@ -149,8 +152,8 @@ where
   T: 'static,
 {
   fn queue(&self, f: impl FnOnce() + 'static) {
-    if GlobalState::with(|s| s.curr_batch) {
-      GlobalState::with_mut(|s| {
+    if GlobalContainer::with(GLOBAL_STATE, |s| s.curr_batch) {
+      GlobalContainer::with_mut(GLOBAL_STATE, |s| {
         s.curr_batch_updaters.push(Box::new({
           let signal = self.0;
           move || signal.inner.write().value = Box::new(f)
@@ -212,8 +215,8 @@ where
 {
   fn new(f: impl FnMut() -> T + 'static) -> Self {
     Self {
-      inner: GlobalState::with_mut(|s| {
-        s.current_scope_mut()
+      inner: with_current_scope(|scope| {
+        scope
           .owner
           .insert((Box::new(f) as Box<dyn FnMut() -> T>, None))
       }),
@@ -289,5 +292,5 @@ where
     first_time = false;
   });
 
-  todo!();
+  memo
 }

@@ -1,4 +1,7 @@
-use super::{GlobalState, ScopeId, Signal, SignalLike, Unknown, use_batch};
+use super::{
+  GLOBAL_STATE, GlobalContainer, GlobalState, ScopeId, Signal, SignalLike,
+  Unknown, use_batch, with_current_scope, with_current_scope_mut, with_scope,
+};
 use generational_box::GenerationalBox;
 
 pub trait Deps {
@@ -60,10 +63,10 @@ impl Effect {
     D: Deps + 'static,
   {
     let result = Self {
-      scope: GlobalState::with(|s| s.curr_scope_id),
+      scope: GlobalContainer::with(GLOBAL_STATE, |s| s.scope_id_counter),
       priority,
-      inner: GlobalState::with(|s| {
-        s.current_scope().owner.insert(EffectInner {
+      inner: with_current_scope(|scope| {
+        scope.owner.insert(EffectInner {
           clean: None,
           run: Some(Box::new(move || {
             let cleanup = f();
@@ -75,16 +78,16 @@ impl Effect {
       }),
     };
 
-    GlobalState::with_mut(|s| {
-      s.current_scope_mut().effects.push(result);
+    with_current_scope_mut(|scope| {
+      scope.effects.push(result);
     });
 
     result
   }
 
   pub fn clean(&self) {
-    GlobalState::with(|s| {
-      if let Some(scope) = s.scope(self.scope)
+    with_scope(self.scope, |scope| {
+      if let Some(scope) = scope
         && let Some(clean) = self
           .inner
           .try_write()
@@ -97,20 +100,21 @@ impl Effect {
   }
 
   pub fn run(&self) {
-    let (prev_effect, prev_untracked) = GlobalState::with_mut(|s| {
-      (
-        std::mem::replace(&mut s.curr_effect, Some(*self)),
-        std::mem::replace(
-          &mut s.curr_untracked,
-          self
-            .inner
-            .try_read()
-            .as_ref()
-            .map(|inner| inner.deps.is_some())
-            .unwrap_or_default(),
-        ),
-      )
-    });
+    let (prev_effect, prev_untracked) =
+      GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+        (
+          std::mem::replace(&mut s.curr_effect, Some(*self)),
+          std::mem::replace(
+            &mut s.curr_untracked,
+            self
+              .inner
+              .try_read()
+              .as_ref()
+              .map(|inner| inner.deps.is_some())
+              .unwrap_or_default(),
+          ),
+        )
+      });
 
     if let Ok(mut effect_inner) = self.inner.try_write() {
       // Clean up dependencies and listeners
@@ -147,9 +151,8 @@ impl Effect {
       .ok()
       .and_then(|mut inner| inner.run.take())
     {
-      let cleanup = GlobalState::with(|s| {
-        s.scope(self.scope)
-          .and_then(|scope| scope.run(|| use_batch(&mut f)))
+      let cleanup = with_scope(self.scope, |scope| {
+        scope.and_then(|scope| scope.run(|| use_batch(&mut f)))
       });
 
       self.inner.write().run = Some(f);
@@ -158,7 +161,7 @@ impl Effect {
 
     // Restore scope state
 
-    GlobalState::with_mut(|s| {
+    GlobalContainer::with_mut(GLOBAL_STATE, |s| {
       s.curr_effect = prev_effect;
       s.curr_untracked = prev_untracked;
     });
@@ -207,8 +210,8 @@ where
     // Optimization: Destroy effect since there's no cleanup and this effect
     // won't be called again
 
-    GlobalState::with_mut(|s| {
-      s.current_scope_mut().effects.retain(|&e| e != effect);
+    with_current_scope_mut(|scope| {
+      scope.effects.retain(|&e| e != effect);
     });
   }
 }
