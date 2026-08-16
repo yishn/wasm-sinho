@@ -15,7 +15,7 @@ macro_rules! impl_deps_for_tuples {
     #[allow(non_snake_case)]
     impl<$( $A, )+> Deps for ($( $A, )+)
     where
-      $( $A: SignalLike, )+
+      $( $A: SignalLike + 'static, )+
     {
       fn track(&self) {
         let ($( $A, )+) = self;
@@ -40,7 +40,7 @@ impl_deps_for_tuples!(
 
 pub(super) struct EffectInner {
   pub clean: Option<Box<dyn FnOnce()>>,
-  pub run: Box<dyn FnMut() -> Option<Box<dyn FnOnce()>>>,
+  pub run: Option<Box<dyn FnMut() -> Option<Box<dyn FnOnce()>>>>,
   pub sources: Vec<Signal<Unknown>>,
   pub deps: Option<Box<dyn Deps>>,
 }
@@ -65,10 +65,10 @@ impl Effect {
       inner: GlobalState::with(|s| {
         s.current_scope().owner.insert(EffectInner {
           clean: None,
-          run: Box::new(move || {
+          run: Some(Box::new(move || {
             let cleanup = f();
             cleanup.into_closure()
-          }),
+          })),
           sources: vec![],
           deps: deps.map(|deps| Box::new(deps) as Box<dyn Deps>),
         })
@@ -84,54 +84,75 @@ impl Effect {
 
   pub fn clean(&self) {
     GlobalState::with(|s| {
-      s.scope(self.scope).and_then(|scope| {
-        self
+      if let Some(scope) = s.scope(self.scope)
+        && let Some(clean) = self
           .inner
-          .write()
-          .clean
-          .take()
-          .map(|clean| scope.run(|| use_batch(clean)))
-      })
+          .try_write()
+          .ok()
+          .and_then(|mut inner| inner.clean.take())
+      {
+        scope.run(|| use_batch(clean))
+      }
     });
   }
 
   pub fn run(&self) {
-    let mut effect_inner = self.inner.write();
-
     let (prev_effect, prev_untracked) = GlobalState::with_mut(|s| {
       let result = (s.curr_effect, s.curr_untracked);
 
       s.curr_effect = Some(*self);
-      s.curr_untracked = effect_inner.deps.is_some();
+      s.curr_untracked = self
+        .inner
+        .try_read()
+        .as_ref()
+        .map(|inner| inner.deps.is_some())
+        .unwrap_or_default();
       result
     });
 
-    // Clean up dependencies and listeners
+    if let Ok(mut effect_inner) = self.inner.try_write() {
+      // Clean up dependencies and listeners
 
-    for &dep in &effect_inner.sources {
-      dep.inner.write().effects.retain(|effect| effect != self);
+      for &source in &effect_inner.sources {
+        source
+          .inner
+          .try_write()
+          .map(|mut source| source.effects.retain(|effect| effect != self));
+      }
+
+      effect_inner.sources.clear();
     }
 
-    effect_inner.sources.clear();
+    // Track specified dependencies
 
-    if let Some(deps) = &effect_inner.deps {
-      // Track specified dependencies
+    if let Some(deps) = self
+      .inner
+      .try_write()
+      .ok()
+      .and_then(|mut inner| inner.deps.take())
+    {
       deps.track();
+      self.inner.write().deps = Some(deps);
     }
-
-    drop(effect_inner);
 
     // Run effect
 
     self.clean();
 
-    let f = &mut self.inner.write().run;
-    let cleanup = GlobalState::with(|s| {
-      s.scope(self.scope)
-        .and_then(|scope| scope.run(|| use_batch(f)))
-    });
+    if let Some(mut f) = self
+      .inner
+      .try_write()
+      .ok()
+      .and_then(|mut inner| inner.run.take())
+    {
+      let cleanup = GlobalState::with(|s| {
+        s.scope(self.scope)
+          .and_then(|scope| scope.run(|| use_batch(&mut f)))
+      });
 
-    self.inner.write().clean = cleanup;
+      self.inner.write().run = Some(f);
+      self.inner.write().clean = cleanup;
+    }
 
     // Restore scope state
 

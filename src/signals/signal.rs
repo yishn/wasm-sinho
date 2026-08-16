@@ -50,17 +50,6 @@ pub trait SignalLike {
   }
 }
 
-impl<T, F> SignalLike for &F
-where
-  F: Fn() -> T,
-{
-  type Target = T;
-
-  fn get(&self) -> SignalRef<T> {
-    SignalRef::Owned(self())
-  }
-}
-
 pub(super) struct SignalInner {
   pub(super) effects: Vec<Effect>,
   pub(super) value: Box<dyn Any>,
