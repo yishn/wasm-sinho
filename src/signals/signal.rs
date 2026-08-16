@@ -1,4 +1,4 @@
-use super::{Effect, GlobalState, use_batch};
+use super::{Effect, GlobalState, use_batch, use_effect};
 use generational_box::{GenerationalBox, GenerationalRef};
 use std::{any::Any, cell::Ref, fmt::Debug, marker::PhantomData, ops::Deref};
 
@@ -26,14 +26,18 @@ where
   }
 }
 
-pub trait SignalLike<T> {
-  fn get(&self) -> SignalRef<T>;
+pub trait SignalLike {
+  type Target;
+
+  fn get(&self) -> SignalRef<Self::Target>;
 }
 
-impl<T, F> SignalLike<T> for F
+impl<T, F> SignalLike for F
 where
   F: Fn() -> T,
 {
+  type Target = T;
+
   fn get(&self) -> SignalRef<T> {
     SignalRef::Owned(self())
   }
@@ -112,10 +116,12 @@ where
   }
 }
 
-impl<T> SignalLike<T> for Signal<T>
+impl<T> SignalLike for Signal<T>
 where
   T: 'static,
 {
+  type Target = T;
+
   fn get(&self) -> SignalRef<T> {
     Signal::get(self)
   }
@@ -192,3 +198,26 @@ impl<T> Clone for SignalSetter<T> {
 }
 
 impl<T> Copy for SignalSetter<T> {}
+
+pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
+where
+  T: 'static,
+{
+  let signal = Signal::new(value);
+  (signal, SignalSetter(signal))
+}
+
+pub fn use_memo<T>(mut f: impl FnMut() -> T + 'static) -> Signal<T>
+where
+  T: 'static,
+{
+  let (memo, set_memo) = use_signal(None);
+  let mut first_time = true;
+
+  use_effect(move || {
+    set_memo.set(Some(f()));
+    first_time = false;
+  });
+
+  todo!();
+}

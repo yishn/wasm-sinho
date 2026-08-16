@@ -149,34 +149,6 @@ impl Scope {
   }
 }
 
-pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
-where
-  T: 'static,
-{
-  let signal = Signal::new(value);
-  (signal, SignalSetter(signal))
-}
-
-pub fn use_effect<F, C>(mut f: F)
-where
-  F: FnMut() -> C + 'static,
-  C: Cleanup + 'static,
-{
-  let effect = Effect::new(f, false, None);
-
-  effect.run();
-
-  let effect_inner = effect.inner.read();
-  if !effect_inner.deps.is_empty() && effect_inner.clean.is_none() {
-    // Optimization: Destroy effect since there's no cleanup and this effect
-    // won't be called again
-
-    GlobalState::with_mut(|s| {
-      s.current_scope_mut().effects.retain(|&e| e != effect);
-    });
-  }
-}
-
 pub fn flush_batch() {
   while GlobalState::with(|s| {
     s.curr_batch

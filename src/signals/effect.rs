@@ -3,13 +3,50 @@ use super::{
 };
 use generational_box::GenerationalBox;
 
+pub trait Deps {
+  fn track(&self);
+}
+
+impl Deps for () {
+  fn track(&self) {}
+}
+
+macro_rules! impl_deps_for_tuples {
+  (@impl) => {};
+  (@impl $( $A:ident ),+) => {
+    #[allow(non_snake_case)]
+    impl<$( $A, )+> Deps for ($( $A, )+)
+    where
+      $( $A: SignalLike, )+
+    {
+      fn track(&self) {
+        let ($( $A, )+) = self;
+        $( $A.get(); )+
+      }
+    }
+
+    impl_deps_for_tuples!(@next $( $A ),+);
+  };
+  (@next $first:ident) => {};
+  (@next $first:ident, $( $tt:tt )*) => {
+    impl_deps_for_tuples!(@impl $( $tt )*);
+  };
+  ($( $A:ident ),*) => {
+    impl_deps_for_tuples!(@impl $( $A ),*);
+  }
+}
+
+impl_deps_for_tuples!(
+  A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z
+);
+
 pub(super) struct EffectInner {
   pub scope: ScopeId,
   pub pure: bool,
   pub clean: Option<Box<dyn FnOnce()>>,
   pub run: Box<dyn FnMut() -> Option<Box<dyn FnOnce()>>>,
   pub deps: Vec<Signal<Unknown>>,
-  pub fixed_deps: bool,
+  pub fixed_deps: Option<Box<dyn Deps>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -18,14 +55,11 @@ pub(super) struct Effect {
 }
 
 impl Effect {
-  pub fn new<F, C>(
-    mut f: F,
-    pure: bool,
-    deps: Option<Vec<Signal<Unknown>>>,
-  ) -> Self
+  pub fn new<F, C, D>(mut f: F, pure: bool, deps: Option<D>) -> Self
   where
     F: FnMut() -> C + 'static,
     C: Cleanup + 'static,
+    D: Deps + 'static,
   {
     let result = Self {
       inner: GlobalState::with(|s| {
@@ -37,8 +71,8 @@ impl Effect {
             let cleanup = f();
             cleanup.into_closure()
           }),
-          fixed_deps: deps.is_some(),
-          deps: deps.unwrap_or_default(),
+          deps: vec![],
+          fixed_deps: deps.map(|deps| Box::new(deps) as Box<dyn Deps>),
         })
       }),
     };
@@ -70,23 +104,21 @@ impl Effect {
       let result = (s.curr_effect, s.curr_untracked);
 
       s.curr_effect = Some(*self);
-      s.curr_untracked = effect_inner.fixed_deps;
+      s.curr_untracked = effect_inner.fixed_deps.is_some();
       result
     });
 
-    if !effect_inner.fixed_deps {
-      // Clean up dependencies and listeners
+    // Clean up dependencies and listeners
 
-      for &dep in &effect_inner.deps {
-        dep.inner.write().effects.retain(|effect| effect != self);
-      }
-      effect_inner.deps.clear();
-    } else {
+    for &dep in &effect_inner.deps {
+      dep.inner.write().effects.retain(|effect| effect != self);
+    }
+
+    effect_inner.deps.clear();
+
+    if let Some(deps) = &effect_inner.fixed_deps {
       // Track specified dependencies
-
-      for &dep in &effect_inner.deps {
-        dep.get();
-      }
+      deps.track();
     }
 
     drop(effect_inner);
@@ -137,4 +169,50 @@ where
   fn into_closure(self) -> Option<Box<dyn FnOnce()>> {
     Some(Box::new(self))
   }
+}
+
+fn use_effect_inner<F, C, D>(mut f: F, pure: bool, deps: Option<D>)
+where
+  F: FnMut() -> C + 'static,
+  C: Cleanup + 'static,
+  D: Deps + 'static,
+{
+  let effect = Effect::new(f, pure, deps);
+
+  effect.run();
+
+  let effect_inner = effect.inner.read();
+  if !effect_inner.deps.is_empty() && effect_inner.clean.is_none() {
+    // Optimization: Destroy effect since there's no cleanup and this effect
+    // won't be called again
+
+    GlobalState::with_mut(|s| {
+      s.current_scope_mut().effects.retain(|&e| e != effect);
+    });
+  }
+}
+
+pub fn use_effect<F, C>(mut f: F)
+where
+  F: FnMut() -> C + 'static,
+  C: Cleanup + 'static,
+{
+  use_effect_inner(f, false, None::<()>);
+}
+
+fn use_pure_effect<F, C>(mut f: F)
+where
+  F: FnMut() -> C + 'static,
+  C: Cleanup + 'static,
+{
+  use_effect_inner(f, true, None::<()>);
+}
+
+pub fn use_effect_with_deps<F, C, D>(mut f: F, deps: D)
+where
+  F: FnMut() -> C + 'static,
+  C: Cleanup + 'static,
+  D: Deps + 'static,
+{
+  use_effect_inner(f, false, Some(deps));
 }
