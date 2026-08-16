@@ -1,19 +1,12 @@
 use super::{Cleanup, Effect, Signal, SignalInner, SignalSetter, Unknown};
 use generational_box::{GenerationalBox, Owner};
 use std::{
-  any::Any, cell::RefCell, collections::HashMap, marker::PhantomData, ops::Add,
+  any::Any, cell::RefCell, collections::HashMap, fmt::Debug,
+  marker::PhantomData,
 };
 
 #[derive(Debug, Default, Clone, Copy, Hash, PartialEq, Eq)]
 pub(super) struct ScopeId(usize);
-
-impl Add<usize> for ScopeId {
-  type Output = ScopeId;
-
-  fn add(self, rhs: usize) -> Self::Output {
-    ScopeId(self.0 + rhs)
-  }
-}
 
 pub(super) struct GlobalState {
   pub scopes: HashMap<ScopeId, Scope>,
@@ -29,13 +22,14 @@ pub(super) struct GlobalState {
 
 impl Default for GlobalState {
   fn default() -> Self {
+    let id = ScopeId(0);
     let mut scopes = HashMap::new();
-    scopes.insert(ScopeId(0), Scope::default());
+    scopes.insert(id, Scope::new(id, None));
 
     Self {
       scopes,
-      curr_scope_id: ScopeId(0),
-      curr_scope: ScopeId(0),
+      curr_scope_id: id,
+      curr_scope: id,
       curr_untracked: false,
       curr_effect: None,
       curr_batch: false,
@@ -90,30 +84,52 @@ impl GlobalState {
   }
 }
 
-#[derive(Default)]
-pub struct Scope {
+pub(super) struct Scope {
+  pub(super) id: ScopeId,
   pub(super) owner: Owner,
-  pub(super) parent: Option<GenerationalBox<Scope>>,
-  pub(super) subscopes: Vec<GenerationalBox<Scope>>,
+  pub(super) parent: Option<ScopeId>,
+  pub(super) subscopes: Vec<ScopeId>,
   pub(super) effects: Vec<Effect>,
 }
 
+impl Debug for Scope {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("Scope")
+      .field("id", &self.id)
+      .field("parent", &self.parent)
+      .field("subscopes", &self.subscopes)
+      .field("effects", &self.effects)
+      .finish()
+  }
+}
+
 impl Scope {
-  pub fn clean(&mut self) {
-    for subscope in self.subscopes.drain(..).rev() {
-      subscope.write().clean();
+  fn new(id: ScopeId, parent: Option<ScopeId>) -> Scope {
+    Self {
+      id,
+      owner: Owner::default(),
+      parent,
+      subscopes: vec![],
+      effects: vec![],
+    }
+  }
+
+  fn cleanup(mut self) {
+    for id in self.subscopes.drain(..).rev() {
+      if let Some(scope) = GlobalState::with_mut(|s| s.scopes.remove(&id)) {
+        scope.cleanup();
+      }
     }
 
     for effect in self.effects.drain(..).rev() {
       effect.clean();
     }
 
-    if let Some(parent) = &mut self.parent {
-      parent
-        .write()
-        .subscopes
-        .retain(|&s| &s.read().owner as *const _ != &self.owner as *const _);
-    }
+    GlobalState::with_mut(|s| {
+      if let Some(parent) = self.parent.and_then(|id| s.scope_mut(id)) {
+        parent.subscopes.retain(|&id| id != self.id);
+      }
+    });
   }
 }
 
@@ -121,10 +137,8 @@ pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
 where
   T: 'static,
 {
-  GlobalState::with(|s| {
-    let signal = Signal::new(value);
-    (signal, SignalSetter(signal))
-  })
+  let signal = Signal::new(value);
+  (signal, SignalSetter(signal))
 }
 
 pub fn use_effect<F, C>(mut f: F)

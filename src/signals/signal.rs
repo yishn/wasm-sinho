@@ -3,15 +3,13 @@ use generational_box::{GenerationalBox, GenerationalRef};
 use std::{any::Any, cell::Ref, fmt::Debug, marker::PhantomData, ops::Deref};
 
 #[non_exhaustive]
-pub enum SignalLikeRef<T> {
-  #[doc(hidden)]
+pub enum SignalRef<T> {
   Owned(T),
-  #[doc(hidden)]
   #[allow(private_interfaces)]
   Signal(GenerationalRef<Ref<'static, SignalInner>>),
 }
 
-impl<T> Deref for SignalLikeRef<T>
+impl<T> Deref for SignalRef<T>
 where
   T: 'static,
 {
@@ -19,8 +17,8 @@ where
 
   fn deref(&self) -> &Self::Target {
     match self {
-      SignalLikeRef::Owned(val) => val,
-      SignalLikeRef::Signal(gen_ref) => gen_ref
+      SignalRef::Owned(val) => val,
+      SignalRef::Signal(gen_ref) => gen_ref
         .value
         .downcast_ref::<T>()
         .expect("value has wrong type"),
@@ -29,15 +27,15 @@ where
 }
 
 pub trait SignalLike<T> {
-  fn get(&self) -> SignalLikeRef<T>;
+  fn get(&self) -> SignalRef<T>;
 }
 
 impl<T, F> SignalLike<T> for F
 where
   F: Fn() -> T,
 {
-  fn get(&self) -> SignalLikeRef<T> {
-    SignalLikeRef::Owned(self())
+  fn get(&self) -> SignalRef<T> {
+    SignalRef::Owned(self())
   }
 }
 
@@ -46,12 +44,31 @@ pub(super) struct SignalInner {
   pub(super) value: Box<dyn Any>,
 }
 
+impl Debug for SignalInner {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("SignalInner")
+      .field("effects", &self.effects)
+      .field("value", &self.value)
+      .finish()
+  }
+}
+
 pub(super) struct Unknown;
 
-#[derive(Debug)]
 pub struct Signal<T> {
   pub(super) inner: GenerationalBox<SignalInner>,
   phantom: PhantomData<T>,
+}
+
+impl<T> Debug for Signal<T>
+where
+  T: Debug,
+{
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("Signal")
+      .field("inner", &self.inner.read())
+      .finish()
+  }
 }
 
 impl<T> Signal<T>
@@ -70,11 +87,24 @@ where
     }
   }
 
-  pub fn peek(&self) -> SignalLikeRef<T> {
-    SignalLikeRef::Signal(self.inner.read())
+  pub fn get(&self) -> SignalRef<T> {
+    GlobalState::with(|s| {
+      if let Some(curr_effect) = s.curr_effect
+        && !s.curr_untracked
+      {
+        curr_effect.inner.write().deps.push(self.type_erased());
+        self.inner.write().effects.push(curr_effect);
+      }
+
+      self.peek()
+    })
   }
 
-  pub(super) fn erase_type(&self) -> Signal<Unknown> {
+  pub fn peek(&self) -> SignalRef<T> {
+    SignalRef::Signal(self.inner.read())
+  }
+
+  pub(super) fn type_erased(&self) -> Signal<Unknown> {
     Signal {
       inner: self.inner,
       phantom: PhantomData,
@@ -86,17 +116,8 @@ impl<T> SignalLike<T> for Signal<T>
 where
   T: 'static,
 {
-  fn get(&self) -> SignalLikeRef<T> {
-    GlobalState::with(|s| {
-      if let Some(curr_effect) = s.curr_effect
-        && !s.curr_untracked
-      {
-        curr_effect.inner.write().deps.push(self.erase_type());
-        self.inner.write().effects.push(curr_effect);
-      }
-
-      self.peek()
-    })
+  fn get(&self) -> SignalRef<T> {
+    Signal::get(self)
   }
 }
 
