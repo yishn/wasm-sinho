@@ -48,12 +48,12 @@ pub(super) struct EffectInner {
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Effect {
   pub scope: ScopeId,
-  pub pure: bool,
+  pub priority: bool,
   pub inner: GenerationalBox<EffectInner>,
 }
 
 impl Effect {
-  pub fn new<F, C, D>(mut f: F, pure: bool, deps: Option<D>) -> Self
+  pub fn new<F, C, D>(mut f: F, priority: bool, deps: Option<D>) -> Self
   where
     F: FnMut() -> C + 'static,
     C: Cleanup + 'static,
@@ -61,7 +61,7 @@ impl Effect {
   {
     let result = Self {
       scope: GlobalState::with(|s| s.curr_scope_id),
-      pure,
+      priority,
       inner: GlobalState::with(|s| {
         s.current_scope().owner.insert(EffectInner {
           clean: None,
@@ -219,7 +219,7 @@ where
   use_effect_inner(f, false, None::<()>);
 }
 
-pub(super) fn use_pure_effect<F, C>(f: F)
+pub(super) fn use_priority_effect<F, C>(f: F)
 where
   F: FnMut() -> C + 'static,
   C: Cleanup + 'static,

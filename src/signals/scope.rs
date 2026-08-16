@@ -14,7 +14,7 @@ pub(super) struct GlobalState {
   pub curr_batch: bool,
   pub curr_batch_updaters: Vec<Box<dyn FnOnce()>>,
   pub curr_batch_effects: Vec<Effect>,
-  pub curr_batch_pure_effects: Vec<Effect>,
+  pub curr_batch_priority_effects: Vec<Effect>,
 }
 
 impl Default for GlobalState {
@@ -32,7 +32,7 @@ impl Default for GlobalState {
       curr_batch: false,
       curr_batch_updaters: vec![],
       curr_batch_effects: vec![],
-      curr_batch_pure_effects: vec![],
+      curr_batch_priority_effects: vec![],
     }
   }
 }
@@ -151,7 +151,7 @@ pub fn flush_batch() {
     s.curr_batch
       && s.curr_batch_updaters.len()
         + s.curr_batch_effects.len()
-        + s.curr_batch_pure_effects.len()
+        + s.curr_batch_priority_effects.len()
         > 0
   }) {
     let next_effect = GlobalState::with_mut(|s| {
@@ -170,7 +170,7 @@ pub fn flush_batch() {
       // Run next effect
 
       let next_effect = s
-        .curr_batch_pure_effects
+        .curr_batch_priority_effects
         .drain(0..1)
         .next()
         .or_else(|| s.curr_batch_effects.drain(0..1).next());
@@ -196,7 +196,7 @@ where
     s.curr_batch = true;
     s.curr_batch_updaters = vec![];
     s.curr_batch_effects = vec![];
-    s.curr_batch_pure_effects = vec![];
+    s.curr_batch_priority_effects = vec![];
   });
 
   let result = f();

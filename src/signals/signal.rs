@@ -1,13 +1,22 @@
-use super::{Effect, GlobalState, use_batch};
-use crate::signals::use_pure_effect;
-use generational_box::{GenerationalBox, GenerationalRef};
-use std::{any::Any, cell::Ref, fmt::Debug, marker::PhantomData, ops::Deref};
+use super::{Effect, GlobalState, use_batch, use_priority_effect};
+use generational_box::{GenerationalBox, GenerationalRef, GenerationalRefMut};
+use std::{
+  any::Any,
+  cell::{Ref, RefCell},
+  fmt::Debug,
+  marker::PhantomData,
+  ops::{Deref, DerefMut},
+};
 
 #[non_exhaustive]
-pub enum SignalRef<T> {
+pub enum SignalRef<T>
+where
+  T: 'static,
+{
   Owned(T),
   #[allow(private_interfaces)]
   Signal(GenerationalRef<Ref<'static, SignalInner>>),
+  Computed(GenerationalRef<Ref<'static, (Box<dyn FnMut() -> T>, Option<T>)>>),
 }
 
 impl<T> Deref for SignalRef<T>
@@ -23,6 +32,7 @@ where
         .value
         .downcast_ref::<T>()
         .expect("value has wrong type"),
+      SignalRef::Computed(gen_ref) => &gen_ref.1.as_ref().unwrap(),
     }
   }
 }
@@ -69,17 +79,6 @@ pub(super) struct Unknown;
 pub struct Signal<T> {
   pub(super) inner: GenerationalBox<SignalInner>,
   phantom: PhantomData<T>,
-}
-
-impl<T> Debug for Signal<T>
-where
-  T: Debug,
-{
-  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    f.debug_struct("Signal")
-      .field("inner", &self.inner.read())
-      .finish()
-  }
 }
 
 impl<T> Signal<T>
@@ -158,8 +157,8 @@ where
         }));
 
         for &effect in &self.0.inner.read().effects {
-          if effect.pure {
-            s.curr_batch_pure_effects.push(effect);
+          if effect.priority {
+            s.curr_batch_priority_effects.push(effect);
           } else {
             s.curr_batch_effects.push(effect);
           }
@@ -203,12 +202,68 @@ impl<T> Clone for SignalSetter<T> {
 
 impl<T> Copy for SignalSetter<T> {}
 
+pub struct ComputedSignal<T> {
+  pub(super) inner: GenerationalBox<(Box<dyn FnMut() -> T>, Option<T>)>,
+}
+
+impl<T> ComputedSignal<T>
+where
+  T: 'static,
+{
+  fn new(f: impl FnMut() -> T + 'static) -> Self {
+    Self {
+      inner: GlobalState::with_mut(|s| {
+        s.current_scope_mut()
+          .owner
+          .insert((Box::new(f) as Box<dyn FnMut() -> T>, None))
+      }),
+    }
+  }
+}
+
+impl<T> SignalLike for ComputedSignal<T> {
+  type Target = T;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    let mut inner = self.inner.write();
+    let value = (inner.0)();
+
+    inner.1 = Some(value);
+    drop(inner);
+
+    SignalRef::Computed(self.inner.read())
+  }
+}
+
+impl<T> PartialEq for ComputedSignal<T> {
+  fn eq(&self, other: &Self) -> bool {
+    GenerationalBox::ptr_eq(&self.inner, &other.inner)
+  }
+}
+
+impl<T> Clone for ComputedSignal<T> {
+  fn clone(&self) -> Self {
+    Self {
+      inner: self.inner.clone(),
+    }
+  }
+}
+
+impl<T> Copy for ComputedSignal<T> {}
+
 pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
 where
   T: 'static,
 {
   let signal = Signal::new(value);
   (signal, SignalSetter(signal))
+}
+
+pub fn use_computed<T>(f: impl FnMut() -> T + 'static) -> ComputedSignal<T>
+where
+  T: 'static,
+{
+  ComputedSignal::new(f)
 }
 
 pub fn use_memo<T>(mut f: impl FnMut() -> T + 'static) -> Signal<T>
@@ -224,7 +279,7 @@ where
 
   let mut first_time = true;
 
-  use_pure_effect(move || {
+  use_priority_effect(move || {
     if first_time {
       set_memo.force_set(f());
     } else {
