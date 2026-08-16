@@ -41,16 +41,16 @@ impl_deps_for_tuples!(
 );
 
 pub(super) struct EffectInner {
-  pub scope: ScopeId,
-  pub pure: bool,
   pub clean: Option<Box<dyn FnOnce()>>,
   pub run: Box<dyn FnMut() -> Option<Box<dyn FnOnce()>>>,
-  pub deps: Vec<Signal<Unknown>>,
-  pub fixed_deps: Option<Box<dyn Deps>>,
+  pub sources: Vec<Signal<Unknown>>,
+  pub deps: Option<Box<dyn Deps>>,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Effect {
+  pub scope: ScopeId,
+  pub pure: bool,
   pub inner: GenerationalBox<EffectInner>,
 }
 
@@ -62,17 +62,17 @@ impl Effect {
     D: Deps + 'static,
   {
     let result = Self {
+      scope: GlobalState::with(|s| s.curr_scope_id),
+      pure,
       inner: GlobalState::with(|s| {
         s.current_scope().owner.insert(EffectInner {
-          scope: s.curr_scope_id,
-          pure,
           clean: None,
           run: Box::new(move || {
             let cleanup = f();
             cleanup.into_closure()
           }),
-          deps: vec![],
-          fixed_deps: deps.map(|deps| Box::new(deps) as Box<dyn Deps>),
+          sources: vec![],
+          deps: deps.map(|deps| Box::new(deps) as Box<dyn Deps>),
         })
       }),
     };
@@ -86,7 +86,7 @@ impl Effect {
 
   pub fn clean(&self) {
     GlobalState::with(|s| {
-      s.scope(self.inner.read().scope).and_then(|scope| {
+      s.scope(self.scope).and_then(|scope| {
         self
           .inner
           .write()
@@ -104,19 +104,19 @@ impl Effect {
       let result = (s.curr_effect, s.curr_untracked);
 
       s.curr_effect = Some(*self);
-      s.curr_untracked = effect_inner.fixed_deps.is_some();
+      s.curr_untracked = effect_inner.deps.is_some();
       result
     });
 
     // Clean up dependencies and listeners
 
-    for &dep in &effect_inner.deps {
+    for &dep in &effect_inner.sources {
       dep.inner.write().effects.retain(|effect| effect != self);
     }
 
-    effect_inner.deps.clear();
+    effect_inner.sources.clear();
 
-    if let Some(deps) = &effect_inner.fixed_deps {
+    if let Some(deps) = &effect_inner.deps {
       // Track specified dependencies
       deps.track();
     }
@@ -129,7 +129,7 @@ impl Effect {
 
     let f = &mut self.inner.write().run;
     let cleanup = GlobalState::with(|s| {
-      s.scope(self.inner.read().scope)
+      s.scope(self.scope)
         .and_then(|scope| scope.run(|| use_batch(f)))
     });
 
@@ -182,7 +182,7 @@ where
   effect.run();
 
   let effect_inner = effect.inner.read();
-  if !effect_inner.deps.is_empty() && effect_inner.clean.is_none() {
+  if !effect_inner.sources.is_empty() && effect_inner.clean.is_none() {
     // Optimization: Destroy effect since there's no cleanup and this effect
     // won't be called again
 

@@ -1,7 +1,7 @@
 use super::{Effect, GlobalState, use_batch, use_effect};
-use generational_box::{GenerationalBox, GenerationalRef};
-use std::{any::Any, cell::Ref, fmt::Debug, marker::PhantomData, ops::Deref};
 use crate::signals::use_pure_effect;
+use generational_box::{GenerationalBox, GenerationalRef};
+use std::{any::Any, cell::Ref, fmt::Debug, marker::PhantomData, ops::Deref, rc::Rc};
 
 #[non_exhaustive]
 pub enum SignalRef<T> {
@@ -34,6 +34,17 @@ pub trait SignalLike {
 }
 
 impl<T, F> SignalLike for F
+where
+  F: Fn() -> T,
+{
+  type Target = T;
+
+  fn get(&self) -> SignalRef<T> {
+    SignalRef::Owned(self())
+  }
+}
+
+impl<T, F> SignalLike for Rc<F>
 where
   F: Fn() -> T,
 {
@@ -97,7 +108,7 @@ where
       if let Some(curr_effect) = s.curr_effect
         && !s.curr_untracked
       {
-        curr_effect.inner.write().deps.push(self.type_erased());
+        curr_effect.inner.write().sources.push(self.type_erased());
         self.inner.write().effects.push(curr_effect);
       }
 
@@ -160,7 +171,7 @@ where
         }));
 
         for &effect in &self.0.inner.read().effects {
-          if effect.inner.read().pure {
+          if effect.pure {
             s.curr_batch_pure_effects.push(effect);
           } else {
             s.curr_batch_effects.push(effect);
