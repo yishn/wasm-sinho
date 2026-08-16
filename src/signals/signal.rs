@@ -1,10 +1,9 @@
 use super::{
-  Effect, GLOBAL_STATE, GlobalContainer, GlobalState, use_batch,
-  use_priority_effect, with_current_scope,
+  Effect, GLOBAL_STATE, GlobalContainer, GlobalState, Scope, use_batch, use_priority_effect,
 };
 use generational_box::{GenerationalBox, GenerationalRef, GenerationalRefMut};
 use std::{
-  any::Any,
+  any::{Any, type_name},
   cell::{Ref, RefCell},
   fmt::Debug,
   marker::PhantomData,
@@ -90,7 +89,7 @@ where
 {
   pub(super) fn new(value: T) -> Self {
     Self {
-      inner: with_current_scope(|scope| {
+      inner: Scope::with_current_scope(|scope| {
         scope.owner.insert(SignalInner {
           value: Box::new(value),
           effects: vec![],
@@ -154,10 +153,7 @@ where
   fn queue(&self, f: impl FnOnce() + 'static) {
     if GlobalContainer::with(GLOBAL_STATE, |s| s.curr_batch) {
       GlobalContainer::with_mut(GLOBAL_STATE, |s| {
-        s.curr_batch_updaters.push(Box::new({
-          let signal = self.0;
-          move || signal.inner.write().value = Box::new(f)
-        }));
+        s.curr_batch_updaters.push(Box::new(f));
 
         for &effect in &self.0.inner.read().effects {
           if effect.priority {
@@ -215,7 +211,7 @@ where
 {
   fn new(f: impl FnMut() -> T + 'static) -> Self {
     Self {
-      inner: with_current_scope(|scope| {
+      inner: Scope::with_current_scope(|scope| {
         scope
           .owner
           .insert((Box::new(f) as Box<dyn FnMut() -> T>, None))

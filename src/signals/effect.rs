@@ -1,6 +1,6 @@
 use super::{
-  GLOBAL_STATE, GlobalContainer, GlobalState, ScopeId, Signal, SignalLike,
-  Unknown, use_batch, with_current_scope, with_current_scope_mut, with_scope,
+  GLOBAL_STATE, GlobalContainer, GlobalState, Scope, ScopeId, Signal,
+  SignalLike, Unknown, use_batch,
 };
 use generational_box::GenerationalBox;
 
@@ -63,9 +63,9 @@ impl Effect {
     D: Deps + 'static,
   {
     let result = Self {
-      scope: GlobalContainer::with(GLOBAL_STATE, |s| s.scope_id_counter),
+      scope: GlobalContainer::with(GLOBAL_STATE, |s| s.curr_scope),
       priority,
-      inner: with_current_scope(|scope| {
+      inner: Scope::with_current_scope(|scope| {
         scope.owner.insert(EffectInner {
           clean: None,
           run: Some(Box::new(move || {
@@ -78,7 +78,7 @@ impl Effect {
       }),
     };
 
-    with_current_scope_mut(|scope| {
+    Scope::with_current_scope_mut(|scope| {
       scope.effects.push(result);
     });
 
@@ -86,17 +86,14 @@ impl Effect {
   }
 
   pub fn clean(&self) {
-    with_scope(self.scope, |scope| {
-      if let Some(scope) = scope
-        && let Some(clean) = self
-          .inner
-          .try_write()
-          .ok()
-          .and_then(|mut inner| inner.clean.take())
-      {
-        scope.run(|| use_batch(clean))
-      }
-    });
+    if let Some(clean) = self
+      .inner
+      .try_write()
+      .ok()
+      .and_then(|mut inner| inner.clean.take())
+    {
+      Scope::run(self.scope, || use_batch(clean));
+    }
   }
 
   pub fn run(&self) {
@@ -151,9 +148,7 @@ impl Effect {
       .ok()
       .and_then(|mut inner| inner.run.take())
     {
-      let cleanup = with_scope(self.scope, |scope| {
-        scope.and_then(|scope| scope.run(|| use_batch(&mut f)))
-      });
+      let cleanup = Scope::run(self.scope, || use_batch(&mut f)).flatten();
 
       self.inner.write().run = Some(f);
       self.inner.write().clean = cleanup;
@@ -206,11 +201,11 @@ where
   effect.run();
 
   let effect_inner = effect.inner.read();
-  if !effect_inner.sources.is_empty() && effect_inner.clean.is_none() {
+  if effect_inner.sources.is_empty() && effect_inner.clean.is_none() {
     // Optimization: Destroy effect since there's no cleanup and this effect
     // won't be called again
 
-    with_current_scope_mut(|scope| {
+    Scope::with_current_scope_mut(|scope| {
       scope.effects.retain(|&e| e != effect);
     });
   }

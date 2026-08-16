@@ -28,6 +28,23 @@ pub(super) struct GlobalState {
   pub curr_batch_priority_effects: Vec<Effect>,
 }
 
+impl Debug for GlobalState {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("GlobalState")
+      .field("scope_id_counter", &self.scope_id_counter)
+      .field("curr_scope", &self.curr_scope)
+      .field("curr_untracked", &self.curr_untracked)
+      .field("curr_effect", &self.curr_effect)
+      .field("curr_batch", &self.curr_batch)
+      .field("curr_batch_effects", &self.curr_batch_effects)
+      .field(
+        "curr_batch_priority_effects",
+        &self.curr_batch_priority_effects,
+      )
+      .finish()
+  }
+}
+
 impl Default for GlobalState {
   fn default() -> Self {
     let id = ScopeId(0);
@@ -47,30 +64,6 @@ impl Default for GlobalState {
       curr_batch_priority_effects: vec![],
     }
   }
-}
-
-pub(super) fn with_scope<T>(
-  id: ScopeId,
-  f: impl FnOnce(Option<&Scope>) -> T,
-) -> T {
-  GlobalContainer::with(SCOPES, |scopes| f(scopes.get(&id)))
-}
-
-pub(super) fn with_scope_mut<T>(
-  id: ScopeId,
-  f: impl FnOnce(Option<&mut Scope>) -> T,
-) -> T {
-  GlobalContainer::with_mut(SCOPES, |scopes| f(scopes.get_mut(&id)))
-}
-
-pub(super) fn with_current_scope<T>(f: impl FnOnce(&Scope) -> T) -> T {
-  let id = GlobalContainer::with(GLOBAL_STATE, |s| s.curr_scope);
-  with_scope(id, |x| f(x.unwrap()))
-}
-
-pub(super) fn with_current_scope_mut<T>(f: impl FnOnce(&mut Scope) -> T) -> T {
-  let id = GlobalContainer::with(GLOBAL_STATE, |s| s.curr_scope);
-  with_scope_mut(id, |x| f(x.unwrap()))
 }
 
 pub(super) struct GlobalContainer;
@@ -133,29 +126,55 @@ impl Scope {
     }
   }
 
-  pub(super) fn run<T>(&self, f: impl FnOnce() -> T) -> T {
+  pub(super) fn with_scope<T>(
+    id: ScopeId,
+    f: impl FnOnce(Option<&Scope>) -> T,
+  ) -> T {
+    GlobalContainer::with(SCOPES, |scopes| f(scopes.get(&id)))
+  }
+
+  pub(super) fn with_scope_mut<T>(
+    id: ScopeId,
+    f: impl FnOnce(Option<&mut Scope>) -> T,
+  ) -> T {
+    GlobalContainer::with_mut(SCOPES, |scopes| f(scopes.get_mut(&id)))
+  }
+
+  pub(super) fn with_current_scope<T>(f: impl FnOnce(&Scope) -> T) -> T {
+    let id = GlobalContainer::with(GLOBAL_STATE, |s| s.curr_scope);
+    Scope::with_scope(id, |x| f(x.unwrap()))
+  }
+
+  pub(super) fn with_current_scope_mut<T>(
+    f: impl FnOnce(&mut Scope) -> T,
+  ) -> T {
+    let id = GlobalContainer::with(GLOBAL_STATE, |s| s.curr_scope);
+    Scope::with_scope_mut(id, |x| f(x.unwrap()))
+  }
+
+  pub(super) fn run<T>(id: ScopeId, f: impl FnOnce() -> T) -> Option<T> {
     let prev_scope = GlobalContainer::with_mut(GLOBAL_STATE, |s| {
-      std::mem::replace(&mut s.curr_scope, self.id)
+      std::mem::replace(&mut s.curr_scope, id)
     });
 
-    let result = f();
+    if GlobalContainer::with(SCOPES, |scopes| scopes.contains_key(&id)) {
+      let result = f();
 
-    GlobalContainer::with_mut(GLOBAL_STATE, |s| {
-      s.curr_scope = prev_scope;
-    });
+      GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+        s.curr_scope = prev_scope;
+      });
 
-    result
+      Some(result)
+    } else {
+      None
+    }
   }
 }
 
 impl Drop for Scope {
   fn drop(&mut self) {
     for id in self.subscopes.drain(..).rev() {
-      if let Some(scope) =
-        GlobalContainer::with_mut(SCOPES, |scopes| scopes.remove(&id))
-      {
-        drop(scope);
-      }
+      GlobalContainer::with_mut(SCOPES, |scopes| scopes.remove(&id));
     }
 
     for effect in self.effects.drain(..).rev() {
@@ -163,7 +182,7 @@ impl Drop for Scope {
     }
 
     if let Some(id) = self.parent {
-      with_scope_mut(id, |parent| {
+      Scope::with_scope_mut(id, |parent| {
         parent.map(|parent| {
           parent.subscopes.retain(|&id| id != self.id);
         })
@@ -180,26 +199,41 @@ pub fn flush_batch() {
         + s.curr_batch_priority_effects.len()
         > 0
   }) {
+    // Clean effects
+
+    for effect in
+      &mut GlobalContainer::with(GLOBAL_STATE, |s| s.curr_batch_effects.clone())
+    {
+      effect.clean();
+    }
+
+    // Run signal updates
+
+    for updater in GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+      std::mem::take(&mut s.curr_batch_updaters)
+    })
+    .drain(..)
+    {
+      updater();
+    }
+
+    // Run next effect
+
     let next_effect = GlobalContainer::with_mut(GLOBAL_STATE, |s| {
-      // Clean effect subscope
-
-      for effect in &mut s.curr_batch_effects {
-        effect.clean();
-      }
-
-      // Run signal updates
-
-      for updater in s.curr_batch_updaters.drain(0..) {
-        updater();
-      }
-
-      // Run next effect
-
       let next_effect = s
         .curr_batch_priority_effects
-        .drain(0..1)
+        .drain(0..1.min(s.curr_batch_priority_effects.len()))
         .next()
-        .or_else(|| s.curr_batch_effects.drain(0..1).next());
+        .or_else(|| {
+          s.curr_batch_effects
+            .drain(0..1.min(s.curr_batch_effects.len()))
+            .next()
+        });
+
+      if let Some(next_effect) = next_effect {
+        s.curr_batch_priority_effects.retain(|&e| e != next_effect);
+        s.curr_batch_effects.retain(|&e| e != next_effect);
+      }
 
       next_effect
     });
@@ -230,6 +264,9 @@ where
 
   GlobalContainer::with_mut(GLOBAL_STATE, |s| {
     s.curr_batch = false;
+    s.curr_batch_updaters = vec![];
+    s.curr_batch_effects = vec![];
+    s.curr_batch_priority_effects = vec![];
   });
 
   result
@@ -260,12 +297,13 @@ pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, impl FnOnce()) {
   });
   let id = scope.id;
 
-  with_current_scope_mut(|parent| parent.subscopes.push(id));
+  Scope::with_current_scope_mut(|parent| parent.subscopes.push(id));
 
   let result = GlobalContainer::with_mut(SCOPES, |scopes| {
     scopes.insert(id, scope);
-    scopes.get(&id).unwrap().run(f)
   });
+
+  let result = Scope::run(id, f).unwrap();
 
   GlobalContainer::with_mut(GLOBAL_STATE, move |s| {
     s.curr_batch = prev_batch;
@@ -275,8 +313,6 @@ pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, impl FnOnce()) {
   });
 
   (result, move || {
-    GlobalContainer::with_mut(SCOPES, |scopes| {
-      scopes.remove(&id);
-    })
+    GlobalContainer::with_mut(SCOPES, |scopes| scopes.remove(&id));
   })
 }
