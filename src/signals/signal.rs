@@ -46,21 +46,11 @@ pub(super) struct SignalInner {
   pub(super) value: Box<dyn Any>,
 }
 
-impl SignalInner {
-  fn new<T>(value: T) -> Self
-  where
-    T: 'static,
-  {
-    Self {
-      value: Box::new(value),
-      effects: vec![],
-    }
-  }
-}
+pub(super) struct Unknown;
 
 #[derive(Debug)]
 pub struct Signal<T> {
-  inner: GenerationalBox<SignalInner>,
+  pub(super) inner: GenerationalBox<SignalInner>,
   phantom: PhantomData<T>,
 }
 
@@ -71,7 +61,10 @@ where
   pub(super) fn new(value: T) -> Self {
     Self {
       inner: GlobalState::with(|s| {
-        s.curr_scope.read().owner.insert(SignalInner::new(value))
+        s.curr_scope.read().owner.insert(SignalInner {
+          value: Box::new(value),
+          effects: vec![],
+        })
       }),
       phantom: PhantomData,
     }
@@ -81,8 +74,11 @@ where
     SignalLikeRef::Signal(self.inner.read())
   }
 
-  pub(super) fn erase_type(&self) -> GenerationalBox<SignalInner> {
-    self.inner
+  pub(super) fn erase_type(&self) -> Signal<Unknown> {
+    Signal {
+      inner: self.inner,
+      phantom: PhantomData,
+    }
   }
 }
 
@@ -95,7 +91,7 @@ where
       if let Some(curr_effect) = s.curr_effect
         && !s.curr_untracked
       {
-        curr_effect.inner.write().deps.push(self.inner);
+        curr_effect.inner.write().deps.push(self.erase_type());
         self.inner.write().effects.push(curr_effect);
       }
 
@@ -130,7 +126,8 @@ where
   pub fn set(&self, value: T) {
     if GlobalState::with(|s| s.curr_batch) {
       GlobalState::with_mut(|s| {
-        s.curr_batch_setters.push((self.0.inner, Box::new(value)));
+        s.curr_batch_setters
+          .push((self.0.erase_type(), Box::new(value)));
 
         for &effect in &self.0.inner.read().effects {
           if effect.inner.read().pure {

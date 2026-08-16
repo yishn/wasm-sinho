@@ -1,4 +1,4 @@
-use super::{Cleanup, Effect, EffectInner, Signal, SignalInner, SignalSetter};
+use super::{Cleanup, Effect, Signal, SignalInner, SignalSetter, Unknown};
 use generational_box::{GenerationalBox, Owner};
 use std::{any::Any, cell::RefCell, marker::PhantomData};
 
@@ -8,10 +8,9 @@ pub(super) struct GlobalState {
   pub curr_untracked: bool,
   pub curr_effect: Option<Effect>,
   pub curr_batch: bool,
-  pub curr_batch_setters: Vec<(GenerationalBox<SignalInner>, Box<dyn Any>)>,
+  pub curr_batch_setters: Vec<(Signal<Unknown>, Box<dyn Any>)>,
   pub curr_batch_effects: Vec<Effect>,
   pub curr_batch_pure_effects: Vec<Effect>,
-  pub pure_effect_flag: bool,
 }
 
 impl Default for GlobalState {
@@ -28,7 +27,6 @@ impl Default for GlobalState {
       curr_batch_setters: vec![],
       curr_batch_effects: vec![],
       curr_batch_pure_effects: vec![],
-      pure_effect_flag: false,
     }
   }
 }
@@ -101,24 +99,7 @@ where
   F: FnMut() -> C + 'static,
   C: Cleanup + 'static,
 {
-  let effect = GlobalState::with_mut(|s| {
-    let scope = &mut s.curr_scope;
-    let effect = Effect {
-      inner: scope.read().owner.insert(EffectInner {
-        pure: s.pure_effect_flag,
-        clean: None,
-        run: Box::new(move || {
-          let cleanup = f();
-          cleanup.into_closure()
-        }),
-        deps: vec![],
-        fixed_deps: false,
-      }),
-    };
-
-    scope.write().effects.push(effect);
-    effect
-  });
+  let effect = Effect::new(f, false, None);
 
   effect.run();
 
@@ -151,7 +132,7 @@ pub fn flush_batch() {
       // Run signal updates
 
       for (signal, value) in s.curr_batch_setters.drain(0..) {
-        signal.write().value = value;
+        signal.inner.write().value = value;
       }
 
       // Run next effect

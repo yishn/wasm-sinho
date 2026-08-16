@@ -1,11 +1,11 @@
-use super::{GlobalState, SignalInner};
+use super::{GlobalState, Signal, SignalInner, SignalLike, Unknown};
 use generational_box::GenerationalBox;
 
 pub(super) struct EffectInner {
   pub pure: bool,
   pub clean: Option<Box<dyn FnOnce()>>,
   pub run: Box<dyn FnMut() -> Option<Box<dyn FnOnce()>>>,
-  pub deps: Vec<GenerationalBox<SignalInner>>,
+  pub deps: Vec<Signal<Unknown>>,
   pub fixed_deps: bool,
 }
 
@@ -15,6 +15,37 @@ pub(super) struct Effect {
 }
 
 impl Effect {
+  pub fn new<F, C>(
+    mut f: F,
+    pure: bool,
+    deps: Option<Vec<Signal<Unknown>>>,
+  ) -> Self
+  where
+    F: FnMut() -> C + 'static,
+    C: Cleanup + 'static,
+  {
+    let result = Self {
+      inner: GlobalState::with(|s| {
+        s.curr_scope.read().owner.insert(EffectInner {
+          pure,
+          clean: None,
+          run: Box::new(move || {
+            let cleanup = f();
+            cleanup.into_closure()
+          }),
+          fixed_deps: deps.is_some(),
+          deps: deps.unwrap_or_default(),
+        })
+      }),
+    };
+
+    GlobalState::with_mut(|s| {
+      s.curr_scope.write().effects.push(result);
+    });
+
+    result
+  }
+
   pub fn clean(&self) {
     self.inner.write().clean.take().map(|clean| clean());
   }
@@ -34,12 +65,18 @@ impl Effect {
       // Clean up dependencies and listeners
 
       for &dep in &effect_inner.deps {
-        dep.write().effects.retain(|effect| effect != self);
+        dep.inner.write().effects.retain(|effect| effect != self);
       }
       effect_inner.deps.clear();
     }
 
     drop(effect_inner);
+
+    // Track specified dependencies
+
+    for &dep in &self.inner.read().deps {
+      dep.get();
+    }
 
     // Run effect
 
@@ -62,6 +99,8 @@ impl PartialEq for Effect {
     GenerationalBox::ptr_eq(&self.inner, &other.inner)
   }
 }
+
+impl Eq for Effect {}
 
 pub trait Cleanup {
   fn into_closure(self) -> Option<Box<dyn FnOnce()>>;
