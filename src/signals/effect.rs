@@ -98,16 +98,18 @@ impl Effect {
 
   pub fn run(&self) {
     let (prev_effect, prev_untracked) = GlobalState::with_mut(|s| {
-      let result = (s.curr_effect, s.curr_untracked);
-
-      s.curr_effect = Some(*self);
-      s.curr_untracked = self
-        .inner
-        .try_read()
-        .as_ref()
-        .map(|inner| inner.deps.is_some())
-        .unwrap_or_default();
-      result
+      (
+        std::mem::replace(&mut s.curr_effect, Some(*self)),
+        std::mem::replace(
+          &mut s.curr_untracked,
+          self
+            .inner
+            .try_read()
+            .as_ref()
+            .map(|inner| inner.deps.is_some())
+            .unwrap_or_default(),
+        ),
+      )
     });
 
     if let Ok(mut effect_inner) = self.inner.try_write() {

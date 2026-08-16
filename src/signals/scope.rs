@@ -111,10 +111,25 @@ impl Scope {
     }
   }
 
-  fn cleanup(mut self) {
+  pub(super) fn run<T>(&self, f: impl FnOnce() -> T) -> T {
+    let prev_scope =
+      GlobalState::with_mut(|s| std::mem::replace(&mut s.curr_scope, self.id));
+
+    let result = f();
+
+    GlobalState::with_mut(|s| {
+      s.curr_scope = prev_scope;
+    });
+
+    result
+  }
+}
+
+impl Drop for Scope {
+  fn drop(&mut self) {
     for id in self.subscopes.drain(..).rev() {
       if let Some(scope) = GlobalState::with_mut(|s| s.scopes.remove(&id)) {
-        scope.cleanup();
+        drop(scope);
       }
     }
 
@@ -127,22 +142,6 @@ impl Scope {
         parent.subscopes.retain(|&id| id != self.id);
       }
     });
-  }
-
-  pub(super) fn run<T>(&self, f: impl FnOnce() -> T) -> T {
-    let prev_scope = GlobalState::with_mut(|s| {
-      let prev_scope = s.curr_scope;
-      s.curr_scope = self.id;
-      prev_scope
-    });
-
-    let result = f();
-
-    GlobalState::with_mut(|s| {
-      s.curr_scope = prev_scope;
-    });
-
-    result
   }
 }
 
@@ -207,4 +206,51 @@ where
   });
 
   result
+}
+
+pub fn use_subscope<T>(f: impl FnMut() -> T) -> (T, impl FnOnce()) {
+  let (
+    prev_batch,
+    prev_batch_updaters,
+    prev_batch_effects,
+    prev_batch_priority_effects,
+  ) = GlobalState::with_mut(|s| {
+    (
+      std::mem::replace(&mut s.curr_batch, false),
+      std::mem::take(&mut s.curr_batch_updaters),
+      std::mem::take(&mut s.curr_batch_effects),
+      std::mem::take(&mut s.curr_batch_priority_effects),
+    )
+  });
+
+  let scope = GlobalState::with_mut(|s| {
+    let id = {
+      s.curr_scope_id.0 += 1;
+      s.curr_scope_id
+    };
+    let scope = Scope::new(id, Some(s.curr_scope));
+
+    let parent = s.current_scope_mut();
+    parent.subscopes.push(id);
+
+    scope
+  });
+
+  let id = scope.id;
+  let result = scope.run(f);
+
+  GlobalState::with_mut(move |s| {
+    s.scopes.insert(id, scope);
+
+    s.curr_batch = prev_batch;
+    s.curr_batch_updaters = prev_batch_updaters;
+    s.curr_batch_effects = prev_batch_effects;
+    s.curr_batch_priority_effects = prev_batch_priority_effects;
+  });
+
+  (result, move || {
+    GlobalState::with_mut(|s| {
+      s.scopes.remove(&id);
+    })
+  })
 }
