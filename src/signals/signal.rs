@@ -1,92 +1,88 @@
-use super::Effect;
-use super::{GlobalState, use_batch};
+use super::{Effect, GlobalState, use_batch};
 use generational_box::{GenerationalBox, GenerationalRef};
-use std::{
-  any::Any,
-  cell::Ref,
-  fmt::{Debug, Display},
-  marker::PhantomData,
-  ops::Deref,
-};
+use std::{any::Any, cell::Ref, fmt::Debug, marker::PhantomData, ops::Deref};
 
-pub trait SignalLike<T>
-where
-  T: ?Sized,
-{
-  type Ref: Deref<Target = T>;
-
-  fn get(&self) -> Self::Ref;
+#[non_exhaustive]
+pub enum SignalLikeRef<T> {
+  #[doc(hidden)]
+  Owned(T),
+  #[doc(hidden)]
+  #[allow(private_interfaces)]
+  Signal(GenerationalRef<Ref<'static, SignalInner>>),
 }
 
-impl<T, F> SignalLike<T> for F
-where
-  F: Fn() -> T,
-{
-  type Ref = Box<T>;
-
-  fn get(&self) -> Self::Ref {
-    Box::new(self())
-  }
-}
-
-pub(super) struct SignalInner {
-  pub effects: Vec<Effect>,
-  pub value: Box<dyn Any>,
-}
-
-pub struct SignalRef<T> {
-  gen_ref: GenerationalRef<Ref<'static, SignalInner>>,
-  phantom: PhantomData<T>,
-}
-
-impl<T> Deref for SignalRef<T>
+impl<T> Deref for SignalLikeRef<T>
 where
   T: 'static,
 {
   type Target = T;
 
   fn deref(&self) -> &Self::Target {
-    self
-      .gen_ref
-      .value
-      .downcast_ref::<T>()
-      .expect("value has wrong type")
+    match self {
+      SignalLikeRef::Owned(val) => val,
+      SignalLikeRef::Signal(gen_ref) => gen_ref
+        .value
+        .downcast_ref::<T>()
+        .expect("value has wrong type"),
+    }
   }
 }
 
-impl<T> Debug for SignalRef<T>
+pub trait SignalLike<T> {
+  fn get(&self) -> SignalLikeRef<T>;
+}
+
+impl<T, F> SignalLike<T> for F
 where
-  T: 'static + Debug,
+  F: Fn() -> T,
 {
-  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    Debug::fmt(self.deref(), f)
+  fn get(&self) -> SignalLikeRef<T> {
+    SignalLikeRef::Owned(self())
   }
 }
 
-impl<T> Display for SignalRef<T>
-where
-  T: 'static + Display,
-{
-  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    Display::fmt(self.deref(), f)
+pub(super) struct SignalInner {
+  pub(super) effects: Vec<Effect>,
+  pub(super) value: Box<dyn Any>,
+}
+
+impl SignalInner {
+  fn new<T>(value: T) -> Self
+  where
+    T: 'static,
+  {
+    Self {
+      value: Box::new(value),
+      effects: vec![],
+    }
   }
 }
 
 #[derive(Debug)]
 pub struct Signal<T> {
-  pub(super) inner: GenerationalBox<SignalInner>,
-  pub(super) phantom: PhantomData<T>,
+  inner: GenerationalBox<SignalInner>,
+  phantom: PhantomData<T>,
 }
 
 impl<T> Signal<T>
 where
   T: 'static,
 {
-  fn peek(&self) -> SignalRef<T> {
-    SignalRef {
-      gen_ref: self.inner.read(),
+  pub(super) fn new(value: T) -> Self {
+    Self {
+      inner: GlobalState::with(|s| {
+        s.curr_scope.read().owner.insert(SignalInner::new(value))
+      }),
       phantom: PhantomData,
     }
+  }
+
+  pub fn peek(&self) -> SignalLikeRef<T> {
+    SignalLikeRef::Signal(self.inner.read())
+  }
+
+  pub(super) fn erase_type(&self) -> GenerationalBox<SignalInner> {
+    self.inner
   }
 }
 
@@ -94,9 +90,7 @@ impl<T> SignalLike<T> for Signal<T>
 where
   T: 'static,
 {
-  type Ref = SignalRef<T>;
-
-  fn get(&self) -> Self::Ref {
+  fn get(&self) -> SignalLikeRef<T> {
     GlobalState::with(|s| {
       if let Some(curr_effect) = s.curr_effect
         && !s.curr_untracked

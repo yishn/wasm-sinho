@@ -61,10 +61,10 @@ impl GlobalState {
 
 #[derive(Default)]
 pub struct Scope {
-  owner: Owner,
-  parent: Option<GenerationalBox<Scope>>,
-  subscopes: Vec<GenerationalBox<Scope>>,
-  effects: Vec<Effect>,
+  pub(super) owner: Owner,
+  pub(super) parent: Option<GenerationalBox<Scope>>,
+  pub(super) subscopes: Vec<GenerationalBox<Scope>>,
+  pub(super) effects: Vec<Effect>,
 }
 
 impl Scope {
@@ -91,14 +91,7 @@ where
   T: 'static,
 {
   GlobalState::with(|s| {
-    let signal = Signal {
-      inner: s.curr_scope.read().owner.insert(SignalInner {
-        effects: Default::default(),
-        value: Box::new(value),
-      }),
-      phantom: PhantomData,
-    };
-
+    let signal = Signal::new(value);
     (signal, SignalSetter(signal))
   })
 }

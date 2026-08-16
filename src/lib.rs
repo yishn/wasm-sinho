@@ -1,4 +1,4 @@
-#![allow(unused_variables)]
+#![allow(unused)]
 
 mod props;
 mod signals;
