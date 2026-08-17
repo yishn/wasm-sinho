@@ -277,6 +277,84 @@ impl<T> Clone for ComputedSignal<T> {
 
 impl<T> Copy for ComputedSignal<T> {}
 
+pub struct ComputedRefSignal<S, T, F> {
+  source: Signal<S>,
+  inner: GenerationalBox<F>,
+  phantom: PhantomData<T>,
+}
+
+impl<S, T, F> ComputedRefSignal<S, T, F>
+where
+  F: Fn(&S) -> &T + 'static,
+{
+  fn new(source: Signal<S>, f: F) -> Self {
+    Self {
+      source,
+      inner: Scope::with_current_scope(|scope| scope.owner.insert(f)),
+      phantom: PhantomData,
+    }
+  }
+}
+
+impl<S, T, F> PartialEq for ComputedRefSignal<S, T, F> {
+  fn eq(&self, other: &Self) -> bool {
+    GenerationalBox::ptr_eq(&self.inner, &other.inner)
+  }
+}
+
+impl<S, T, F> Eq for ComputedRefSignal<S, T, F> {}
+
+impl<S, T, F> Clone for ComputedRefSignal<S, T, F> {
+  fn clone(&self) -> Self {
+    Self {
+      source: self.source.clone(),
+      inner: self.inner.clone(),
+      phantom: PhantomData,
+    }
+  }
+}
+
+impl<S, T, F> Copy for ComputedRefSignal<S, T, F> {}
+
+pub struct ComputedRefSignalRef<S, T, F>
+where
+  S: 'static,
+  F: 'static,
+{
+  source: SignalRef<S>,
+  inner: GenerationalRef<Ref<'static, F>>,
+  phantom: PhantomData<T>,
+}
+
+impl<S, T, F> Deref for ComputedRefSignalRef<S, T, F>
+where
+  F: Fn(&S) -> &T,
+{
+  type Target = T;
+
+  fn deref(&self) -> &T {
+    let source = self.source.deref();
+    (self.inner)(source)
+  }
+}
+
+impl<S, T, F> SignalLike for ComputedRefSignal<S, T, F>
+where
+  S: 'static,
+  F: Fn(&S) -> &T + 'static,
+{
+  type Target = T;
+  type Ref = ComputedRefSignalRef<S, T, F>;
+
+  fn get(&self) -> Self::Ref {
+    ComputedRefSignalRef {
+      source: self.source.get(),
+      inner: self.inner.read(),
+      phantom: PhantomData,
+    }
+  }
+}
+
 pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
 where
   T: 'static,
@@ -290,6 +368,17 @@ where
   T: 'static,
 {
   ComputedSignal::new(f)
+}
+
+pub fn use_computed_ref<S, T, F>(
+  source: Signal<S>,
+  f: F,
+) -> ComputedRefSignal<S, T, F>
+where
+  S: 'static,
+  F: Fn(&S) -> &T + 'static,
+{
+  ComputedRefSignal::new(source, f)
 }
 
 pub fn use_memo<T>(mut f: impl FnMut() -> T + 'static) -> Signal<T>
