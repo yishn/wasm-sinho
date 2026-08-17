@@ -1,6 +1,5 @@
 use super::{
-  GLOBAL_STATE, Global, GlobalState, Scope, ScopeId, Signal, SignalLike,
-  Unknown, use_batch,
+  GLOBAL_STATE, Global, Scope, ScopeId, Signal, SignalLike, Unknown, use_batch,
 };
 use generational_box::GenerationalBox;
 
@@ -117,6 +116,7 @@ impl Effect {
         source
           .inner
           .try_write()
+          .ok()
           .map(|mut source| source.effects.retain(|effect| effect != self));
       }
 

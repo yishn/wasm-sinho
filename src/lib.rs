@@ -1,5 +1,3 @@
-#![allow(unused)]
-
 mod props;
 mod signals;
 

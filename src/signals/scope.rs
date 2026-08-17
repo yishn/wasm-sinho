@@ -1,8 +1,8 @@
 use super::Effect;
 use generational_box::Owner;
 use std::{
-  cell::RefCell, collections::HashMap, fmt::Debug, fs::TryLockError,
-  mem::ManuallyDrop, thread::LocalKey,
+  cell::RefCell, collections::HashMap, fmt::Debug, mem::ManuallyDrop,
+  thread::LocalKey,
 };
 
 #[derive(Debug, Default, Clone, Copy, Hash, PartialEq, Eq)]
@@ -306,10 +306,7 @@ pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, impl FnOnce()) {
   let id = scope.id;
 
   Scope::with_current_scope_mut(|parent| parent.subscopes.push(id));
-
-  let result = Global::with_mut(SCOPES, |scopes| {
-    scopes.insert(id, scope);
-  });
+  Global::with_mut(SCOPES, |scopes| scopes.insert(id, scope));
 
   let result = Scope::run(id, f).unwrap();
 

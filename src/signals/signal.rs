@@ -1,15 +1,8 @@
 use super::{
-  Effect, GLOBAL_STATE, Global, GlobalState, Scope, use_batch,
-  use_priority_effect,
+  Effect, GLOBAL_STATE, Global, Scope, use_batch, use_priority_effect,
 };
-use generational_box::{GenerationalBox, GenerationalRef, GenerationalRefMut};
-use std::{
-  any::{Any, type_name},
-  cell::{Ref, RefCell},
-  fmt::Debug,
-  marker::PhantomData,
-  ops::{Deref, DerefMut},
-};
+use generational_box::{GenerationalBox, GenerationalRef};
+use std::{any::Any, cell::Ref, fmt::Debug, marker::PhantomData, ops::Deref};
 
 #[non_exhaustive]
 pub enum SignalRef<T>

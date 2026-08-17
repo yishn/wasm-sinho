@@ -9,7 +9,6 @@ pub use signal::*;
 #[cfg(test)]
 mod tests {
   use super::*;
-  use std::{cell::RefCell, rc::Rc};
 
   #[test]
   fn nested_effects_and_cleanups() {
