@@ -33,8 +33,10 @@ where
       SignalRef::Owned(val) => val,
       SignalRef::Signal(gen_ref) => gen_ref
         .value
-        .downcast_ref::<T>()
-        .expect("value has wrong type"),
+        .downcast_ref::<Option<T>>()
+        .expect("value has wrong type")
+        .as_ref()
+        .expect("value is updating"),
       SignalRef::Computed(gen_ref) => &gen_ref.1.as_ref().unwrap(),
     }
   }
@@ -92,7 +94,7 @@ where
     Self {
       inner: Scope::with_current_scope(|scope| {
         scope.owner.insert(SignalInner {
-          value: Box::new(value),
+          value: Box::new(Some(value)),
           effects: vec![],
         })
       }),
@@ -170,7 +172,7 @@ where
   }
 
   pub fn force_set(&self, value: T) {
-    self.0.inner.write().value = Box::new(value)
+    self.0.inner.write().value = Box::new(Some(value))
   }
 
   pub fn set(&self, value: T) {
@@ -178,19 +180,18 @@ where
     self.queue(move || this.force_set(value));
   }
 
-  pub fn force_update(&self, f: impl FnOnce(&mut T) + 'static) {
-    f(&mut self
+  pub fn update(&self, f: impl FnOnce(T) -> T + 'static) {
+    let value = f(self
       .0
       .inner
       .write()
       .value
-      .downcast_mut()
-      .expect("value has wrong type"))
-  }
+      .downcast_mut::<Option<T>>()
+      .expect("value has wrong type")
+      .take()
+      .expect("value is updating"));
 
-  pub fn update(&self, f: impl FnOnce(&mut T) + 'static) {
-    let this = *self;
-    self.queue(move || this.force_update(f));
+    self.force_set(value)
   }
 }
 

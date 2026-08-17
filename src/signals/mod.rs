@@ -26,22 +26,25 @@ mod tests {
       use_effect(move || {
         let (_, destroy_nested) = use_subscope(move || {
           use_effect(move || {
-            logs_setter.update(move |logs| {
+            logs_setter.update(move |mut logs| {
               logs.push(greeting.get().clone());
               println!("> {}", logs.last().unwrap());
+              logs
             });
           });
         });
 
-        logs_setter.update(move |logs| {
+        logs_setter.update(move |mut logs| {
           logs.push(format!("Hello World, {}", &*full_name.get()));
           println!("> {}", logs.last().unwrap());
+          logs
         });
 
         move || {
-          logs_setter.update(move |logs| {
+          logs_setter.update(move |mut logs| {
             logs.push(format!("Bye, {}!", &*full_name.get()));
             println!("> {}", logs.last().unwrap());
+            logs
           });
 
           destroy_nested();
