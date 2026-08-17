@@ -25,22 +25,19 @@ mod tests {
       use_effect(move || {
         let (_, handler_nested) = use_subscope(move || {
           use_effect(move || {
-            logs_setter.update(move |mut logs| {
+            logs_setter.update_mut(move |logs| {
               logs.push(greeting.get().clone());
-              logs
             });
           });
         });
 
-        logs_setter.update(move |mut logs| {
+        logs_setter.update_mut(move |logs| {
           logs.push(format!("Hello World, {}", &*full_name.get()));
-          logs
         });
 
         move || {
-          logs_setter.update(move |mut logs| {
+          logs_setter.update_mut(move |logs| {
             logs.push(format!("Bye, {}!", &*full_name.get()));
-            logs
           });
 
           drop(handler_nested);
@@ -80,9 +77,8 @@ mod tests {
     let (_, handler) = use_subscope(|| {
       use_effect_with_deps(
         move || {
-          logs_setter.update(move |mut logs| {
+          logs_setter.update_mut(move |logs| {
             logs.push(greeting.get().clone());
-            logs
           });
         },
         (greeting,),
@@ -105,9 +101,8 @@ mod tests {
     let (_, handler) = use_subscope(move || {
       use_effect_with_deps(
         move || {
-          logs_setter.update(move |mut logs| {
+          logs_setter.update_mut(move |logs| {
             logs.push(format!("{} {}", &*greeting.get(), &*full_name.get()));
-            logs
           });
         },
         (full_name,),

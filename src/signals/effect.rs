@@ -9,7 +9,9 @@ pub trait Deps {
 }
 
 impl Deps for () {
-  fn track(&self) {}
+  fn track(&self) {
+    // No dependencies
+  }
 }
 
 macro_rules! impl_deps_for_tuples {
