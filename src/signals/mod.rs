@@ -93,8 +93,7 @@ mod tests {
 
     let (first_name, first_name_setter) = use_signal(String::from("Yichuan"));
     let (last_name, last_name_setter) = use_signal(String::from("Shen"));
-    let full_name =
-      use_memo(move || format!("{} {}", first_name.get(), last_name.get()));
+    let full_name = move || format!("{} {}", first_name.get(), last_name.get());
 
     let (_, handle) = use_subscope(move || {
       use_effect_with_deps(

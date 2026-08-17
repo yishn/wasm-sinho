@@ -246,60 +246,18 @@ impl<T> Clone for SignalSetter<T> {
 
 impl<T> Copy for SignalSetter<T> {}
 
-pub struct ComputedSignal<T> {
-  inner: GenerationalBox<(Box<dyn FnMut() -> T>, Option<T>)>,
-}
-
-impl<T> ComputedSignal<T>
+impl<F, T> SignalLike for F
 where
   T: 'static,
-{
-  fn new(f: impl FnMut() -> T + 'static) -> Self {
-    Self {
-      inner: Scope::with_current_scope(|scope| {
-        scope
-          .owner
-          .insert((Box::new(f) as Box<dyn FnMut() -> T>, None))
-      }),
-    }
-  }
-}
-
-impl<T> SignalLike for ComputedSignal<T>
-where
-  T: 'static,
+  F: Fn() -> T,
 {
   type Target = T;
   type Ref = SignalRef<T>;
 
   fn get(&self) -> Self::Ref {
-    let mut inner = self.inner.write();
-    let value = (inner.0)();
-
-    inner.1 = Some(value);
-    drop(inner);
-
-    SignalRef::Computed(self.inner.read())
+    SignalRef::Owned(self())
   }
 }
-
-impl<T> PartialEq for ComputedSignal<T> {
-  fn eq(&self, other: &Self) -> bool {
-    GenerationalBox::ptr_eq(&self.inner, &other.inner)
-  }
-}
-
-impl<T> Eq for ComputedSignal<T> {}
-
-impl<T> Clone for ComputedSignal<T> {
-  fn clone(&self) -> Self {
-    Self {
-      inner: self.inner.clone(),
-    }
-  }
-}
-
-impl<T> Copy for ComputedSignal<T> {}
 
 pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
 where
@@ -307,13 +265,6 @@ where
 {
   let signal = Signal::new(value);
   (signal, SignalSetter(signal))
-}
-
-pub fn use_computed<T>(f: impl FnMut() -> T + 'static) -> ComputedSignal<T>
-where
-  T: 'static,
-{
-  ComputedSignal::new(f)
 }
 
 pub fn use_memo<T>(mut f: impl FnMut() -> T + 'static) -> Signal<T>

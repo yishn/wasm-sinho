@@ -20,7 +20,7 @@ macro_rules! impl_deps_for_tuples {
     #[allow(non_snake_case)]
     impl<$( $A, )+> Deps for ($( $A, )+)
     where
-      $( $A: SignalLike + 'static, )+
+      $( $A: SignalLike, )+
     {
       fn track(&self) {
         let ($( $A, )+) = self;
@@ -246,7 +246,7 @@ pub fn use_effect_with_deps<F, C, D>(f: F, deps: D)
 where
   F: FnMut() -> C + 'static,
   C: Cleanup + 'static,
-  D: Deps + 'static,
+  D: Deps,
 {
   use_effect_inner(f, false, Some(deps));
 }
