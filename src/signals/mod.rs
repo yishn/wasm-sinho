@@ -18,9 +18,8 @@ mod tests {
       let (greeting, greeting_setter) = use_signal(String::from("Greetings!"));
       let (first_name, first_name_setter) = use_signal(String::from("Yichuan"));
       let (last_name, last_name_setter) = use_signal(String::from("Shen"));
-      let full_name = use_memo(move || {
-        format!("{} {}", &*first_name.get(), &*last_name.get())
-      });
+      let full_name =
+        use_memo(move || format!("{} {}", first_name.get(), last_name.get()));
 
       use_effect(move || {
         let (_, handle_nested) = use_subscope(move || {
@@ -32,12 +31,12 @@ mod tests {
         });
 
         logs_setter.update_mut(move |logs| {
-          logs.push(format!("Hello World, {}", &*full_name.get()));
+          logs.push(format!("Hello World, {}", full_name.get()));
         });
 
         move || {
           logs_setter.update_mut(move |logs| {
-            logs.push(format!("Bye, {}!", &*full_name.get()));
+            logs.push(format!("Bye, {}!", full_name.get()));
           });
 
           drop(handle_nested);
@@ -95,13 +94,13 @@ mod tests {
     let (first_name, first_name_setter) = use_signal(String::from("Yichuan"));
     let (last_name, last_name_setter) = use_signal(String::from("Shen"));
     let full_name =
-      use_memo(move || format!("{} {}", &*first_name.get(), &*last_name.get()));
+      use_memo(move || format!("{} {}", first_name.get(), last_name.get()));
 
     let (_, handle) = use_subscope(move || {
       use_effect_with_deps(
         move || {
           logs_setter.update_mut(move |logs| {
-            logs.push(format!("{} {}", &*greeting.get(), &*full_name.get()));
+            logs.push(format!("{} {}", greeting.get(), full_name.get()));
           });
         },
         (full_name,),
