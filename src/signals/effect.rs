@@ -1,5 +1,5 @@
 use super::{
-  GLOBAL_STATE, GlobalContainer, GlobalState, Scope, ScopeId, Signal,
+  GLOBAL_STATE, Global, GlobalState, Scope, ScopeId, Signal,
   SignalLike, Unknown, use_batch,
 };
 use generational_box::GenerationalBox;
@@ -63,7 +63,7 @@ impl Effect {
     D: Deps + 'static,
   {
     let result = Self {
-      scope: GlobalContainer::with(GLOBAL_STATE, |s| s.curr_scope),
+      scope: Global::with(GLOBAL_STATE, |s| s.curr_scope),
       priority,
       inner: Scope::with_current_scope(|scope| {
         scope.owner.insert(EffectInner {
@@ -98,7 +98,7 @@ impl Effect {
 
   pub fn run(&self) {
     let (prev_effect, prev_untracked) =
-      GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+      Global::with_mut(GLOBAL_STATE, |s| {
         (
           std::mem::replace(&mut s.curr_effect, Some(*self)),
           std::mem::replace(
@@ -156,7 +156,7 @@ impl Effect {
 
     // Restore scope state
 
-    GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+    Global::with_mut(GLOBAL_STATE, |s| {
       s.curr_effect = prev_effect;
       s.curr_untracked = prev_untracked;
     });

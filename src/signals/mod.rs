@@ -51,7 +51,10 @@ mod tests {
       greeting_setter.set(String::from("Hiya!"));
 
       use_batch(|| {
+        println!("Setting first name...");
         first_name_setter.set(String::from("Daniel"));
+
+        println!("Setting last name...");
         last_name_setter.set(String::from("Neugber"));
       });
     });

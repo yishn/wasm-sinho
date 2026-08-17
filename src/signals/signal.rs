@@ -1,5 +1,5 @@
 use super::{
-  Effect, GLOBAL_STATE, GlobalContainer, GlobalState, Scope, use_batch,
+  Effect, GLOBAL_STATE, Global, GlobalState, Scope, use_batch,
   use_priority_effect,
 };
 use generational_box::{GenerationalBox, GenerationalRef, GenerationalRefMut};
@@ -46,7 +46,7 @@ pub trait SignalLike {
   fn get(&self) -> SignalRef<Self::Target>;
 
   fn peek(&self) -> SignalRef<Self::Target> {
-    let prev_untracked = GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+    let prev_untracked = Global::with_mut(GLOBAL_STATE, |s| {
       let prev_untracked = s.curr_untracked;
       s.curr_untracked = false;
 
@@ -55,7 +55,7 @@ pub trait SignalLike {
 
     let result = self.get();
 
-    GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+    Global::with_mut(GLOBAL_STATE, |s| {
       s.curr_untracked = prev_untracked;
     });
 
@@ -115,7 +115,7 @@ where
   type Target = T;
 
   fn get(&self) -> SignalRef<T> {
-    GlobalContainer::with(GLOBAL_STATE, |s| {
+    Global::with(GLOBAL_STATE, |s| {
       if let Some(curr_effect) = s.curr_effect
         && !s.curr_untracked
       {
@@ -152,8 +152,8 @@ where
   T: 'static,
 {
   fn queue(&self, f: impl FnOnce() + 'static) {
-    if GlobalContainer::with(GLOBAL_STATE, |s| s.curr_batch) {
-      GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+    if Global::with(GLOBAL_STATE, |s| s.curr_batch) {
+      Global::with_mut(GLOBAL_STATE, |s| {
         s.curr_batch_updaters.push(Box::new(f));
 
         for &effect in &self.0.inner.read().effects {

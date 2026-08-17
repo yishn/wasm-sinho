@@ -49,7 +49,7 @@ impl Default for GlobalState {
   fn default() -> Self {
     let id = ScopeId(0);
 
-    GlobalContainer::with_mut(SCOPES, |scopes| {
+    Global::with_mut(SCOPES, |scopes| {
       scopes.insert(id, Scope::new(id, None));
     });
 
@@ -66,9 +66,9 @@ impl Default for GlobalState {
   }
 }
 
-pub(super) struct GlobalContainer;
+pub(super) struct Global;
 
-impl GlobalContainer {
+impl Global {
   pub(super) fn with<F, T, U>(
     var: &'static std::thread::LocalKey<RefCell<T>>,
     f: F,
@@ -130,37 +130,37 @@ impl Scope {
     id: ScopeId,
     f: impl FnOnce(Option<&Scope>) -> T,
   ) -> T {
-    GlobalContainer::with(SCOPES, |scopes| f(scopes.get(&id)))
+    Global::with(SCOPES, |scopes| f(scopes.get(&id)))
   }
 
   pub(super) fn with_scope_mut<T>(
     id: ScopeId,
     f: impl FnOnce(Option<&mut Scope>) -> T,
   ) -> T {
-    GlobalContainer::with_mut(SCOPES, |scopes| f(scopes.get_mut(&id)))
+    Global::with_mut(SCOPES, |scopes| f(scopes.get_mut(&id)))
   }
 
   pub(super) fn with_current_scope<T>(f: impl FnOnce(&Scope) -> T) -> T {
-    let id = GlobalContainer::with(GLOBAL_STATE, |s| s.curr_scope);
+    let id = Global::with(GLOBAL_STATE, |s| s.curr_scope);
     Scope::with_scope(id, |x| f(x.unwrap()))
   }
 
   pub(super) fn with_current_scope_mut<T>(
     f: impl FnOnce(&mut Scope) -> T,
   ) -> T {
-    let id = GlobalContainer::with(GLOBAL_STATE, |s| s.curr_scope);
+    let id = Global::with(GLOBAL_STATE, |s| s.curr_scope);
     Scope::with_scope_mut(id, |x| f(x.unwrap()))
   }
 
   pub(super) fn run<T>(id: ScopeId, f: impl FnOnce() -> T) -> Option<T> {
-    let prev_scope = GlobalContainer::with_mut(GLOBAL_STATE, |s| {
-      std::mem::replace(&mut s.curr_scope, id)
-    });
+    if Global::with(SCOPES, |scopes| scopes.contains_key(&id)) {
+      let prev_scope = Global::with_mut(GLOBAL_STATE, |s| {
+        std::mem::replace(&mut s.curr_scope, id)
+      });
 
-    if GlobalContainer::with(SCOPES, |scopes| scopes.contains_key(&id)) {
       let result = f();
 
-      GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+      Global::with_mut(GLOBAL_STATE, |s| {
         s.curr_scope = prev_scope;
       });
 
@@ -174,7 +174,7 @@ impl Scope {
 impl Drop for Scope {
   fn drop(&mut self) {
     for id in self.subscopes.drain(..).rev() {
-      GlobalContainer::with_mut(SCOPES, |scopes| scopes.remove(&id));
+      Global::with_mut(SCOPES, |scopes| scopes.remove(&id));
     }
 
     for effect in self.effects.drain(..).rev() {
@@ -192,7 +192,7 @@ impl Drop for Scope {
 }
 
 pub fn flush_batch() {
-  while GlobalContainer::with(GLOBAL_STATE, |s| {
+  while Global::with(GLOBAL_STATE, |s| {
     s.curr_batch
       && s.curr_batch_updaters.len()
         + s.curr_batch_effects.len()
@@ -202,14 +202,14 @@ pub fn flush_batch() {
     // Clean effects
 
     for effect in
-      &mut GlobalContainer::with(GLOBAL_STATE, |s| s.curr_batch_effects.clone())
+      &mut Global::with(GLOBAL_STATE, |s| s.curr_batch_effects.clone())
     {
       effect.clean();
     }
 
     // Run signal updates
 
-    for updater in GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+    for updater in Global::with_mut(GLOBAL_STATE, |s| {
       std::mem::take(&mut s.curr_batch_updaters)
     })
     .drain(..)
@@ -219,7 +219,7 @@ pub fn flush_batch() {
 
     // Run next effect
 
-    let next_effect = GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+    let next_effect = Global::with_mut(GLOBAL_STATE, |s| {
       let next_effect = s
         .curr_batch_priority_effects
         .drain(0..1.min(s.curr_batch_priority_effects.len()))
@@ -236,7 +236,7 @@ pub fn flush_batch() {
     if let Some(next_effect) = next_effect {
       next_effect.run();
 
-      GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+      Global::with_mut(GLOBAL_STATE, |s| {
         s.curr_batch_priority_effects.retain(|&e| e != next_effect);
         s.curr_batch_effects.retain(|&e| e != next_effect);
       });
@@ -248,11 +248,11 @@ pub fn use_batch<F, T>(f: F) -> T
 where
   F: FnOnce() -> T,
 {
-  if GlobalContainer::with(GLOBAL_STATE, |s| s.curr_batch) {
+  if Global::with(GLOBAL_STATE, |s| s.curr_batch) {
     return f();
   }
 
-  GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+  Global::with_mut(GLOBAL_STATE, |s| {
     s.curr_batch = true;
     s.curr_batch_updaters = vec![];
     s.curr_batch_effects = vec![];
@@ -262,7 +262,7 @@ where
   let result = f();
   flush_batch();
 
-  GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+  Global::with_mut(GLOBAL_STATE, |s| {
     s.curr_batch = false;
     s.curr_batch_updaters = vec![];
     s.curr_batch_effects = vec![];
@@ -278,7 +278,7 @@ pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, impl FnOnce()) {
     prev_batch_updaters,
     prev_batch_effects,
     prev_batch_priority_effects,
-  ) = GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+  ) = Global::with_mut(GLOBAL_STATE, |s| {
     (
       std::mem::replace(&mut s.curr_batch, false),
       std::mem::take(&mut s.curr_batch_updaters),
@@ -287,7 +287,7 @@ pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, impl FnOnce()) {
     )
   });
 
-  let scope = GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+  let scope = Global::with_mut(GLOBAL_STATE, |s| {
     let id = {
       s.scope_id_counter.0 += 1;
       s.scope_id_counter
@@ -299,13 +299,13 @@ pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, impl FnOnce()) {
 
   Scope::with_current_scope_mut(|parent| parent.subscopes.push(id));
 
-  let result = GlobalContainer::with_mut(SCOPES, |scopes| {
+  let result = Global::with_mut(SCOPES, |scopes| {
     scopes.insert(id, scope);
   });
 
   let result = Scope::run(id, f).unwrap();
 
-  GlobalContainer::with_mut(GLOBAL_STATE, move |s| {
+  Global::with_mut(GLOBAL_STATE, move |s| {
     s.curr_batch = prev_batch;
     s.curr_batch_updaters = prev_batch_updaters;
     s.curr_batch_effects = prev_batch_effects;
@@ -313,6 +313,6 @@ pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, impl FnOnce()) {
   });
 
   (result, move || {
-    GlobalContainer::with_mut(SCOPES, |scopes| scopes.remove(&id));
+    Global::with_mut(SCOPES, |scopes| scopes.remove(&id));
   })
 }
