@@ -205,9 +205,11 @@ where
   }
 }
 
-fn use_effect_inner<F, C, D>(f: F, priority: bool, deps: Option<D>)
-where
-  F: FnMut() -> C + 'static,
+fn use_effect_inner<C, D>(
+  f: impl FnMut() -> C + 'static,
+  priority: bool,
+  deps: Option<D>,
+) where
   C: Cleanup + 'static,
   D: Deps,
 {
@@ -226,25 +228,22 @@ where
   }
 }
 
-pub fn use_effect<F, C>(f: F)
+pub fn use_effect<C>(f: impl FnMut() -> C + 'static)
 where
-  F: FnMut() -> C + 'static,
   C: Cleanup + 'static,
 {
   use_effect_inner(f, false, None::<()>);
 }
 
-pub(super) fn use_priority_effect<F, C>(f: F)
+pub(super) fn use_priority_effect<C>(f: impl FnMut() -> C + 'static)
 where
-  F: FnMut() -> C + 'static,
   C: Cleanup + 'static,
 {
   use_effect_inner(f, true, None::<()>);
 }
 
-pub fn use_effect_with_deps<F, C, D>(f: F, deps: D)
+pub fn use_effect_with_deps<C, D>(f: impl FnMut() -> C + 'static, deps: D)
 where
-  F: FnMut() -> C + 'static,
   C: Cleanup + 'static,
   D: Deps,
 {
