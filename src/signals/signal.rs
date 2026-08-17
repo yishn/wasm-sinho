@@ -26,10 +26,8 @@ where
       SignalRef::Owned(val) => val,
       SignalRef::Signal(gen_ref) => gen_ref
         .value
-        .downcast_ref::<Option<T>>()
-        .expect("value has wrong type")
-        .as_ref()
-        .expect("value is updating"),
+        .downcast_ref::<T>()
+        .expect("value has wrong type"),
       SignalRef::Computed(gen_ref) => &gen_ref.1.as_ref().unwrap(),
     }
   }
@@ -72,6 +70,7 @@ impl Debug for SignalInner {
   }
 }
 
+#[derive(Debug, Clone, Copy, Default, Hash)]
 pub(super) struct Unknown;
 
 pub struct Signal<T> {
@@ -87,7 +86,7 @@ where
     Self {
       inner: Scope::with_current_scope(|scope| {
         scope.owner.insert(SignalInner {
-          value: Box::new(Some(value)),
+          value: Box::new(value),
           effects: vec![],
         })
       }),
@@ -95,11 +94,15 @@ where
     }
   }
 
-  pub(super) fn type_erased(&self) -> Signal<Unknown> {
+  pub(super) fn transmute<U>(&self) -> Signal<U> {
     Signal {
       inner: self.inner,
       phantom: PhantomData,
     }
+  }
+
+  pub(super) fn type_erased(&self) -> Signal<Unknown> {
+    self.transmute::<Unknown>()
   }
 }
 
@@ -137,6 +140,8 @@ impl<T> PartialEq for Signal<T> {
   }
 }
 
+impl<T> Eq for Signal<T> {}
+
 impl<T> Clone for Signal<T> {
   fn clone(&self) -> Self {
     Self {
@@ -173,7 +178,7 @@ where
   }
 
   pub fn force_set(&self, value: T) {
-    self.0.inner.write().value = Box::new(Some(value));
+    self.0.inner.write().value = Box::new(value);
     self.queue(move || ());
   }
 
@@ -188,10 +193,8 @@ where
       .inner
       .write()
       .value
-      .downcast_mut::<Option<T>>()
-      .expect("value has wrong type")
-      .as_mut()
-      .expect("value is updating"));
+      .downcast_mut::<T>()
+      .expect("value has wrong type"));
 
     self.queue(move || ());
   }
@@ -202,10 +205,8 @@ where
       .inner
       .write()
       .value
-      .downcast_mut::<Option<T>>()
-      .expect("value has wrong type")
-      .as_ref()
-      .expect("value is updating"));
+      .downcast_mut::<T>()
+      .expect("value has wrong type"));
 
     self.set(value);
   }
@@ -243,10 +244,7 @@ where
   T: 'static,
 {
   let memo = Signal::new(None::<T>);
-  let memo = Signal::<T> {
-    inner: memo.inner,
-    phantom: PhantomData,
-  };
+  let memo = memo.transmute::<T>();
   let set_memo = SignalSetter(memo);
 
   let mut first_time = true;
