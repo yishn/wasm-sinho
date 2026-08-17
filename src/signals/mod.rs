@@ -14,7 +14,7 @@ mod tests {
   fn nested_effects_and_cleanups() {
     let (logs, logs_setter) = use_signal(vec![]);
 
-    let (_, destroy) = use_subscope(|| {
+    let (_, handler) = use_subscope(|| {
       let (greeting, greeting_setter) = use_signal(String::from("Greetings!"));
       let (first_name, first_name_setter) = use_signal(String::from("Yichuan"));
       let (last_name, last_name_setter) = use_signal(String::from("Shen"));
@@ -23,7 +23,7 @@ mod tests {
       });
 
       use_effect(move || {
-        let (_, destroy_nested) = use_subscope(move || {
+        let (_, handler_nested) = use_subscope(move || {
           use_effect(move || {
             logs_setter.update(move |mut logs| {
               logs.push(greeting.get().clone());
@@ -43,7 +43,7 @@ mod tests {
             logs
           });
 
-          destroy_nested();
+          drop(handler_nested);
         }
       });
 
@@ -55,7 +55,7 @@ mod tests {
       });
     });
 
-    destroy();
+    drop(handler);
 
     assert_eq!(
       &*logs.get(),
@@ -77,7 +77,7 @@ mod tests {
 
     let (greeting, greeting_setter) = use_signal(String::from("Hello, World!"));
 
-    let (_, destroy) = use_subscope(|| {
+    let (_, handler) = use_subscope(|| {
       use_effect_with_deps(
         move || {
           logs_setter.update(move |mut logs| {
@@ -94,7 +94,7 @@ mod tests {
       assert_eq!(&*logs.get(), &vec!["Hello, World!", "Hiya!", "Greetings!"]);
     });
 
-    destroy();
+    drop(handler);
     logs_setter.set(vec![]);
 
     let (first_name, first_name_setter) = use_signal(String::from("Yichuan"));
@@ -102,7 +102,7 @@ mod tests {
     let full_name =
       use_memo(move || format!("{} {}", &*first_name.get(), &*last_name.get()));
 
-    let (_, destroy2) = use_subscope(move || {
+    let (_, handler) = use_subscope(move || {
       use_effect_with_deps(
         move || {
           logs_setter.update(move |mut logs| {
@@ -129,12 +129,12 @@ mod tests {
       );
     });
 
-    destroy2();
+    drop(handler);
   }
 
   #[test]
   fn manually_track_effect_dependencies_with_use_memo() {
-    let (_, destroy) = use_subscope(|| {
+    let (_, handler) = use_subscope(|| {
       let (a, set_a) = use_signal(1);
       let (b, set_b) = use_signal(1);
       let b_memo = use_memo(move || *b.get());
@@ -155,6 +155,6 @@ mod tests {
       assert_eq!(*trigger_count.get(), 2);
     });
 
-    destroy();
+    drop(handler);
   }
 }

@@ -199,6 +199,15 @@ impl Drop for Scope {
   }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct ScopeHandler(ScopeId);
+
+impl Drop for ScopeHandler {
+  fn drop(&mut self) {
+    Global::with_mut(SCOPES, |scopes| scopes.remove(&self.0));
+  }
+}
+
 pub fn flush_batch() {
   while Global::with(GLOBAL_STATE, |s| {
     s.curr_batch
@@ -280,7 +289,7 @@ where
   result
 }
 
-pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, impl FnOnce()) {
+pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, ScopeHandler) {
   let (
     prev_batch,
     prev_batch_updaters,
@@ -317,7 +326,5 @@ pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, impl FnOnce()) {
     s.curr_batch_priority_effects = prev_batch_priority_effects;
   });
 
-  (result, move || {
-    Global::with_mut(SCOPES, |scopes| scopes.remove(&id));
-  })
+  (result, ScopeHandler(id))
 }
