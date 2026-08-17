@@ -1,5 +1,6 @@
 use super::{
-  Effect, GLOBAL_STATE, GlobalContainer, GlobalState, Scope, use_batch, use_priority_effect,
+  Effect, GLOBAL_STATE, GlobalContainer, GlobalState, Scope, use_batch,
+  use_priority_effect,
 };
 use generational_box::{GenerationalBox, GenerationalRef, GenerationalRefMut};
 use std::{

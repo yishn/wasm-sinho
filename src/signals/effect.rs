@@ -190,13 +190,13 @@ where
   }
 }
 
-fn use_effect_inner<F, C, D>(f: F, pure: bool, deps: Option<D>)
+fn use_effect_inner<F, C, D>(f: F, priority: bool, deps: Option<D>)
 where
   F: FnMut() -> C + 'static,
   C: Cleanup + 'static,
   D: Deps + 'static,
 {
-  let effect = Effect::new(f, pure, deps);
+  let effect = Effect::new(f, priority, deps);
 
   effect.run();
 

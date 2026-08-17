@@ -230,16 +230,16 @@ pub fn flush_batch() {
             .next()
         });
 
-      if let Some(next_effect) = next_effect {
-        s.curr_batch_priority_effects.retain(|&e| e != next_effect);
-        s.curr_batch_effects.retain(|&e| e != next_effect);
-      }
-
       next_effect
     });
 
     if let Some(next_effect) = next_effect {
       next_effect.run();
+
+      GlobalContainer::with_mut(GLOBAL_STATE, |s| {
+        s.curr_batch_priority_effects.retain(|&e| e != next_effect);
+        s.curr_batch_effects.retain(|&e| e != next_effect);
+      });
     }
   }
 }
