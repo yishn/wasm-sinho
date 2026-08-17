@@ -46,7 +46,7 @@ impl_deps_for_tuples!(
 pub(super) struct EffectInner {
   pub clean: Option<Box<dyn FnOnce()>>,
   pub run: Option<Box<dyn FnMut() -> Option<Box<dyn FnOnce()>>>>,
-  pub sources: Vec<Signal<Unknown>>,
+  pub deps: Vec<Signal<Unknown>>,
 }
 
 impl Debug for EffectInner {
@@ -54,7 +54,7 @@ impl Debug for EffectInner {
     f.debug_struct("EffectInner")
       .field("clean", &self.clean.as_ref().map(|_| ()))
       .field("run", &self.run.as_ref().map(|_| ()))
-      .field("sources", &self.sources.len())
+      .field("deps", &self.deps.len())
       .finish()
   }
 }
@@ -63,12 +63,12 @@ impl Debug for EffectInner {
 pub(super) struct Effect {
   pub scope: ScopeId,
   pub priority: bool,
-  pub fixed_sources: bool,
+  pub fixed_deps: bool,
   pub inner: GenerationalBox<EffectInner>,
 }
 
 impl Effect {
-  pub fn new<F, C>(mut f: F, priority: bool, fixed_sources: bool) -> Self
+  pub fn new<F, C>(mut f: F, priority: bool, fixed_deps: bool) -> Self
   where
     F: FnMut() -> C + 'static,
     C: Cleanup + 'static,
@@ -76,14 +76,14 @@ impl Effect {
     let result = Scope::with_current_scope(|scope| Self {
       scope: scope.id,
       priority,
-      fixed_sources,
+      fixed_deps,
       inner: scope.owner.insert(EffectInner {
         clean: None,
         run: Some(Box::new(move || {
           let cleanup = f();
           cleanup.into_closure()
         })),
-        sources: vec![],
+        deps: vec![],
       }),
     });
 
@@ -109,7 +109,7 @@ impl Effect {
   where
     D: Deps,
   {
-    let untracked = self.fixed_sources;
+    let untracked = self.fixed_deps;
 
     let (prev_effect, prev_untracked) = Global::with_mut(GLOBAL_STATE, |s| {
       (
@@ -118,12 +118,12 @@ impl Effect {
       )
     });
 
-    if !self.fixed_sources
+    if !self.fixed_deps
       && let Ok(mut effect_inner) = self.inner.try_write()
     {
       // Clean up dependencies and listeners
 
-      for &source in &effect_inner.sources {
+      for &source in &effect_inner.deps {
         source
           .inner
           .try_write()
@@ -131,7 +131,7 @@ impl Effect {
           .map(|mut source| source.effects.retain(|effect| effect != self));
       }
 
-      effect_inner.sources.clear();
+      effect_inner.deps.clear();
     }
 
     // Track specified dependencies
@@ -172,7 +172,7 @@ impl Debug for Effect {
     f.debug_struct("Effect")
       .field("scope", &self.scope)
       .field("priority", &self.priority)
-      .field("fixed_sources", &self.fixed_sources)
+      .field("fixed_deps", &self.fixed_deps)
       .field("inner", &self.inner.read())
       .finish()
   }
@@ -216,7 +216,7 @@ where
   effect.run(deps);
 
   let effect_inner = effect.inner.read();
-  if effect_inner.sources.is_empty() && effect_inner.clean.is_none() {
+  if effect_inner.deps.is_empty() && effect_inner.clean.is_none() {
     // Optimization: Destroy effect since there's no cleanup and this effect
     // won't be called again
 

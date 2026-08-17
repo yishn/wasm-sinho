@@ -11,14 +11,10 @@ use std::{
 };
 
 #[non_exhaustive]
-pub enum SignalRef<T>
-where
-  T: 'static,
-{
+pub enum SignalRef<T> {
   Owned(T),
   #[allow(private_interfaces)]
   Signal(GenerationalRef<Ref<'static, SignalInner>>),
-  Computed(GenerationalRef<Ref<'static, (Box<dyn FnMut() -> T>, Option<T>)>>),
 }
 
 impl<T> Deref for SignalRef<T>
@@ -34,14 +30,13 @@ where
         .value
         .downcast_ref::<T>()
         .expect("value has wrong type"),
-      SignalRef::Computed(gen_ref) => &gen_ref.1.as_ref().unwrap(),
     }
   }
 }
 
 impl<T> Display for SignalRef<T>
 where
-  T: Display,
+  T: Display + 'static,
 {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     self.deref().fmt(f)
@@ -50,7 +45,7 @@ where
 
 impl<T> Debug for SignalRef<T>
 where
-  T: Debug,
+  T: Debug + 'static,
 {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     self.deref().fmt(f)
@@ -143,7 +138,7 @@ where
       if let Some(curr_effect) = s.curr_effect
         && !s.curr_untracked
       {
-        curr_effect.inner.write().sources.push(self.type_erased());
+        curr_effect.inner.write().deps.push(self.type_erased());
         self.inner.write().effects.push(curr_effect);
       }
     });
