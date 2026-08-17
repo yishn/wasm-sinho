@@ -48,7 +48,7 @@ mod tests {
 
       use_batch(|| {
         first_name_setter.set(String::from("Ryan"));
-        last_name_setter.set(String::from("Neugber"));
+        last_name_setter.set(String::from("Black"));
       });
     });
 
@@ -62,8 +62,8 @@ mod tests {
         "Hiya!",
         "Bye, Yichuan Shen!",
         "Hiya!",
-        "Hello World, Ryan Neugber",
-        "Bye, Ryan Neugber!",
+        "Hello World, Ryan Black",
+        "Bye, Ryan Black!",
       ]
     );
   }
@@ -71,7 +71,6 @@ mod tests {
   #[test]
   fn manually_track_effect_dependencies() {
     let (logs, logs_setter) = use_signal(vec![]);
-
     let (greeting, greeting_setter) = use_signal(String::from("Hello, World!"));
 
     let (_, handler) = use_subscope(|| {
@@ -115,12 +114,12 @@ mod tests {
 
       use_batch(|| {
         first_name_setter.set(String::from("Ryan"));
-        last_name_setter.set(String::from("Neugber"));
+        last_name_setter.set(String::from("Black"));
       });
 
       assert_eq!(
         &*logs.get(),
-        &vec!["Greetings! Yichuan Shen", "Good morning Ryan Neugber",]
+        &vec!["Greetings! Yichuan Shen", "Good morning Ryan Black",]
       );
     });
 

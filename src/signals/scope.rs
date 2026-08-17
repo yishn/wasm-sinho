@@ -251,7 +251,7 @@ pub fn flush_batch() {
     });
 
     if let Some(next_effect) = next_effect {
-      next_effect.run();
+      next_effect.run(None::<()>);
 
       Global::with_mut(GLOBAL_STATE, |s| {
         s.curr_batch_priority_effects.retain(|&e| e != next_effect);
