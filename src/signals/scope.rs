@@ -76,20 +76,20 @@ pub(super) static GLOBAL_STATE: &'static LocalKey<RefCell<GlobalState>> =
 pub(super) struct Global;
 
 impl Global {
-  pub(super) fn with<F, T, U>(var: &'static LocalKey<RefCell<T>>, f: F) -> U
-  where
-    F: FnOnce(&T) -> U,
-  {
+  pub(super) fn with<T, U>(
+    var: &'static LocalKey<RefCell<T>>,
+    f: impl FnOnce(&T) -> U,
+  ) -> U {
     var.with(|state| {
       let state = state.borrow();
       f(&state)
     })
   }
 
-  pub(super) fn with_mut<F, T, U>(var: &'static LocalKey<RefCell<T>>, f: F) -> U
-  where
-    F: FnOnce(&mut T) -> U,
-  {
+  pub(super) fn with_mut<T, U>(
+    var: &'static LocalKey<RefCell<T>>,
+    f: impl FnOnce(&mut T) -> U,
+  ) -> U {
     var.with(|state| {
       let mut state = state.borrow_mut();
       f(&mut state)

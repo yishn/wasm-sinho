@@ -180,10 +180,15 @@ impl<T> SignalSetter<T>
 where
   T: 'static,
 {
-  fn queue(&self, f: impl FnOnce() + 'static) {
+  fn queue<F>(&self, f: Option<F>)
+  where
+    F: FnOnce() + 'static,
+  {
     if Global::with(GLOBAL_STATE, |s| s.curr_batch) {
       Global::with_mut(GLOBAL_STATE, |s| {
-        s.curr_batch_updaters.push(Box::new(f));
+        if let Some(f) = f {
+          s.curr_batch_updaters.push(Box::new(f));
+        }
 
         for &effect in &self.0.inner.read().effects {
           if effect.priority {
@@ -200,12 +205,12 @@ where
 
   pub fn force_set(&self, value: T) {
     self.0.inner.write().value = Box::new(value);
-    self.queue(move || ());
+    self.queue(None::<fn()>);
   }
 
   pub fn set(&self, value: T) {
     let this = *self;
-    self.queue(move || this.force_set(value));
+    self.queue(Some(move || this.force_set(value)));
   }
 
   pub fn update_mut(&self, f: impl FnOnce(&mut T) + 'static) {
@@ -217,7 +222,7 @@ where
       .downcast_mut::<T>()
       .expect("value has wrong type"));
 
-    self.queue(move || ());
+    self.queue(None::<fn()>);
   }
 
   pub fn update(&self, f: impl FnOnce(&T) -> T + 'static) {
