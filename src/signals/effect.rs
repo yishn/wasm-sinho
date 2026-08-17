@@ -1,6 +1,6 @@
 use super::{
-  GLOBAL_STATE, Global, GlobalState, Scope, ScopeId, Signal,
-  SignalLike, Unknown, use_batch,
+  GLOBAL_STATE, Global, GlobalState, Scope, ScopeId, Signal, SignalLike,
+  Unknown, use_batch,
 };
 use generational_box::GenerationalBox;
 
@@ -62,21 +62,19 @@ impl Effect {
     C: Cleanup + 'static,
     D: Deps + 'static,
   {
-    let result = Self {
-      scope: Global::with(GLOBAL_STATE, |s| s.curr_scope),
+    let result = Scope::with_current_scope(|scope| Self {
+      scope: scope.id,
       priority,
-      inner: Scope::with_current_scope(|scope| {
-        scope.owner.insert(EffectInner {
-          clean: None,
-          run: Some(Box::new(move || {
-            let cleanup = f();
-            cleanup.into_closure()
-          })),
-          sources: vec![],
-          deps: deps.map(|deps| Box::new(deps) as Box<dyn Deps>),
-        })
+      inner: scope.owner.insert(EffectInner {
+        clean: None,
+        run: Some(Box::new(move || {
+          let cleanup = f();
+          cleanup.into_closure()
+        })),
+        sources: vec![],
+        deps: deps.map(|deps| Box::new(deps) as Box<dyn Deps>),
       }),
-    };
+    });
 
     Scope::with_current_scope_mut(|scope| {
       scope.effects.push(result);
@@ -97,21 +95,20 @@ impl Effect {
   }
 
   pub fn run(&self) {
-    let (prev_effect, prev_untracked) =
-      Global::with_mut(GLOBAL_STATE, |s| {
-        (
-          std::mem::replace(&mut s.curr_effect, Some(*self)),
-          std::mem::replace(
-            &mut s.curr_untracked,
-            self
-              .inner
-              .try_read()
-              .as_ref()
-              .map(|inner| inner.deps.is_some())
-              .unwrap_or_default(),
-          ),
-        )
-      });
+    let (prev_effect, prev_untracked) = Global::with_mut(GLOBAL_STATE, |s| {
+      (
+        std::mem::replace(&mut s.curr_effect, Some(*self)),
+        std::mem::replace(
+          &mut s.curr_untracked,
+          self
+            .inner
+            .try_read()
+            .as_ref()
+            .map(|inner| inner.deps.is_some())
+            .unwrap_or_default(),
+        ),
+      )
+    });
 
     if let Ok(mut effect_inner) = self.inner.try_write() {
       // Clean up dependencies and listeners

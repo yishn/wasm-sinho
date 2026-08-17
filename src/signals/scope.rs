@@ -1,21 +1,18 @@
 use super::Effect;
 use generational_box::Owner;
-use std::{cell::RefCell, collections::HashMap, fmt::Debug, fs::TryLockError};
-
-thread_local! {
-  static _SCOPES: RefCell<HashMap<ScopeId, Scope>> = RefCell::new(HashMap::new());
-  static _GLOBAL_STATE: RefCell<GlobalState> = RefCell::new(GlobalState::default());
-}
-
-pub(super) static SCOPES: &'static std::thread::LocalKey<
-  RefCell<HashMap<ScopeId, Scope>>,
-> = &_SCOPES;
-pub(super) static GLOBAL_STATE: &'static std::thread::LocalKey<
-  RefCell<GlobalState>,
-> = &_GLOBAL_STATE;
+use std::{
+  cell::RefCell, collections::HashMap, fmt::Debug, fs::TryLockError,
+  mem::ManuallyDrop, thread::LocalKey,
+};
 
 #[derive(Debug, Default, Clone, Copy, Hash, PartialEq, Eq)]
 pub(super) struct ScopeId(usize);
+
+impl ScopeId {
+  fn root() -> Self {
+    ScopeId::default()
+  }
+}
 
 pub(super) struct GlobalState {
   pub scope_id_counter: ScopeId,
@@ -47,15 +44,15 @@ impl Debug for GlobalState {
 
 impl Default for GlobalState {
   fn default() -> Self {
-    let id = ScopeId(0);
+    let root_id = ScopeId::root();
 
     Global::with_mut(SCOPES, |scopes| {
-      scopes.insert(id, Scope::new(id, None));
+      scopes.insert(root_id, Scope::new(root_id, None));
     });
 
     Self {
-      scope_id_counter: id,
-      curr_scope: id,
+      scope_id_counter: root_id,
+      curr_scope: root_id,
       curr_untracked: false,
       curr_effect: None,
       curr_batch: false,
@@ -66,13 +63,20 @@ impl Default for GlobalState {
   }
 }
 
+thread_local! {
+  static _SCOPES: RefCell<HashMap<ScopeId, Scope>> = RefCell::new(HashMap::new());
+  static _GLOBAL_STATE: RefCell<GlobalState> = RefCell::new(GlobalState::default());
+}
+
+pub(super) static SCOPES: &'static LocalKey<RefCell<HashMap<ScopeId, Scope>>> =
+  &_SCOPES;
+pub(super) static GLOBAL_STATE: &'static LocalKey<RefCell<GlobalState>> =
+  &_GLOBAL_STATE;
+
 pub(super) struct Global;
 
 impl Global {
-  pub(super) fn with<F, T, U>(
-    var: &'static std::thread::LocalKey<RefCell<T>>,
-    f: F,
-  ) -> U
+  pub(super) fn with<F, T, U>(var: &'static LocalKey<RefCell<T>>, f: F) -> U
   where
     F: FnOnce(&T) -> U,
   {
@@ -82,10 +86,7 @@ impl Global {
     })
   }
 
-  pub(super) fn with_mut<F, T, U>(
-    var: &'static std::thread::LocalKey<RefCell<T>>,
-    f: F,
-  ) -> U
+  pub(super) fn with_mut<F, T, U>(var: &'static LocalKey<RefCell<T>>, f: F) -> U
   where
     F: FnOnce(&mut T) -> U,
   {
@@ -98,7 +99,7 @@ impl Global {
 
 pub(super) struct Scope {
   pub(super) id: ScopeId,
-  pub(super) owner: Owner,
+  pub(super) owner: ManuallyDrop<Owner>,
   pub(super) parent: Option<ScopeId>,
   pub(super) subscopes: Vec<ScopeId>,
   pub(super) effects: Vec<Effect>,
@@ -119,7 +120,7 @@ impl Scope {
   fn new(id: ScopeId, parent: Option<ScopeId>) -> Scope {
     Self {
       id,
-      owner: Owner::default(),
+      owner: ManuallyDrop::new(Owner::default()),
       parent,
       subscopes: vec![],
       effects: vec![],
@@ -153,28 +154,29 @@ impl Scope {
   }
 
   pub(super) fn run<T>(id: ScopeId, f: impl FnOnce() -> T) -> Option<T> {
-    if Global::with(SCOPES, |scopes| scopes.contains_key(&id)) {
-      let prev_scope = Global::with_mut(GLOBAL_STATE, |s| {
-        std::mem::replace(&mut s.curr_scope, id)
-      });
+    let prev_scope = Global::with_mut(GLOBAL_STATE, |s| {
+      std::mem::replace(&mut s.curr_scope, id)
+    });
 
-      let result = f();
+    let result = f();
 
-      Global::with_mut(GLOBAL_STATE, |s| {
-        s.curr_scope = prev_scope;
-      });
+    Global::with_mut(GLOBAL_STATE, |s| {
+      s.curr_scope = prev_scope;
+    });
 
-      Some(result)
-    } else {
-      None
-    }
+    Some(result)
   }
 }
 
 impl Drop for Scope {
   fn drop(&mut self) {
+    if self.id == ScopeId::root() {
+      return;
+    }
+
     for id in self.subscopes.drain(..).rev() {
-      Global::with_mut(SCOPES, |scopes| scopes.remove(&id));
+      let scope = Global::with_mut(SCOPES, |scopes| scopes.remove(&id));
+      drop(scope);
     }
 
     for effect in self.effects.drain(..).rev() {
@@ -187,6 +189,12 @@ impl Drop for Scope {
           parent.subscopes.retain(|&id| id != self.id);
         })
       });
+    }
+
+    unsafe {
+      // SAFETY: self.owner cannot be accessed anymore since self is being
+      // dropped here
+      ManuallyDrop::drop(&mut self.owner);
     }
   }
 }
