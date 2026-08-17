@@ -2,6 +2,7 @@ use super::{
   GLOBAL_STATE, Global, Scope, ScopeId, Signal, SignalLike, Unknown, use_batch,
 };
 use generational_box::GenerationalBox;
+use std::fmt::Debug;
 
 pub trait Deps {
   fn track(&self);
@@ -47,7 +48,18 @@ pub(super) struct EffectInner {
   pub deps: Option<Box<dyn Deps>>,
 }
 
-#[derive(Debug, Clone, Copy)]
+impl Debug for EffectInner {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("EffectInner")
+      .field("clean", &self.clean.as_ref().map(|_| ()))
+      .field("run", &self.run.as_ref().map(|_| ()))
+      .field("sources", &self.sources.len())
+      .field("deps", &self.deps.as_ref().map(|_| ()))
+      .finish()
+  }
+}
+
+#[derive(Clone, Copy)]
 pub(super) struct Effect {
   pub scope: ScopeId,
   pub priority: bool,
@@ -94,18 +106,17 @@ impl Effect {
   }
 
   pub fn run(&self) {
+    let untracked = self
+      .inner
+      .try_read()
+      .as_ref()
+      .map(|inner| inner.deps.is_some())
+      .unwrap_or_default();
+
     let (prev_effect, prev_untracked) = Global::with_mut(GLOBAL_STATE, |s| {
       (
         std::mem::replace(&mut s.curr_effect, Some(*self)),
-        std::mem::replace(
-          &mut s.curr_untracked,
-          self
-            .inner
-            .try_read()
-            .as_ref()
-            .map(|inner| inner.deps.is_some())
-            .unwrap_or_default(),
-        ),
+        s.curr_untracked,
       )
     });
 
@@ -131,12 +142,14 @@ impl Effect {
       .ok()
       .and_then(|mut inner| inner.deps.take())
     {
+      Global::with_mut(GLOBAL_STATE, |s| s.curr_untracked = false);
       deps.track();
       self.inner.write().deps = Some(deps);
     }
 
     // Run effect
 
+    Global::with_mut(GLOBAL_STATE, |s| s.curr_untracked = untracked);
     self.clean();
 
     if let Some(mut f) = self
@@ -157,6 +170,16 @@ impl Effect {
       s.curr_effect = prev_effect;
       s.curr_untracked = prev_untracked;
     });
+  }
+}
+
+impl Debug for Effect {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("Effect")
+      .field("scope", &self.scope)
+      .field("priority", &self.priority)
+      .field("inner", &self.inner.read())
+      .finish()
   }
 }
 

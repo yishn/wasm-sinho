@@ -123,6 +123,14 @@ where
   }
 }
 
+impl<T> Debug for Signal<T> {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("Signal")
+      .field("inner", &self.inner.read())
+      .finish()
+  }
+}
+
 impl<T> PartialEq for Signal<T> {
   fn eq(&self, other: &Self) -> bool {
     GenerationalBox::ptr_eq(&self.inner, &other.inner)
@@ -165,7 +173,8 @@ where
   }
 
   pub fn force_set(&self, value: T) {
-    self.0.inner.write().value = Box::new(Some(value))
+    self.0.inner.write().value = Box::new(Some(value));
+    self.queue(move || ());
   }
 
   pub fn set(&self, value: T) {
