@@ -13,6 +13,11 @@ where
   #[allow(private_interfaces)]
   Signal(GenerationalRef<Ref<'static, SignalInner>>),
   Computed(GenerationalRef<Ref<'static, (Box<dyn FnMut() -> T>, Option<T>)>>),
+  #[allow(private_interfaces)]
+  ComputedRef(
+    GenerationalRef<Ref<'static, SignalInner>>,
+    GenerationalRef<Ref<'static, Box<dyn Fn(&dyn Any) -> &T>>>,
+  ),
 }
 
 impl<T> Deref for SignalRef<T>
@@ -29,6 +34,10 @@ where
         .downcast_ref::<T>()
         .expect("value has wrong type"),
       SignalRef::Computed(gen_ref) => &gen_ref.1.as_ref().unwrap(),
+      SignalRef::ComputedRef(source_ref, gen_ref) => {
+        let source = &source_ref.value;
+        gen_ref(source)
+      }
     }
   }
 }
@@ -277,83 +286,67 @@ impl<T> Clone for ComputedSignal<T> {
 
 impl<T> Copy for ComputedSignal<T> {}
 
-pub struct ComputedRefSignal<S, T, F> {
-  source: Signal<S>,
-  inner: GenerationalBox<F>,
-  phantom: PhantomData<T>,
+pub struct ComputedRefSignal<T> {
+  source: Signal<Unknown>,
+  inner: GenerationalBox<Box<dyn Fn(&dyn Any) -> &T>>,
 }
 
-impl<S, T, F> ComputedRefSignal<S, T, F>
+impl<T> ComputedRefSignal<T>
 where
-  F: Fn(&S) -> &T + 'static,
+  T: 'static,
 {
-  fn new(source: Signal<S>, f: F) -> Self {
+  fn new<S>(source: Signal<S>, f: impl Fn(&S) -> &T + 'static) -> Self
+  where
+    S: 'static,
+  {
+    fn annotate<T, F>(f: F) -> F
+    where
+      F: Fn(&dyn Any) -> &T,
+    {
+      f
+    }
+
     Self {
-      source,
-      inner: Scope::with_current_scope(|scope| scope.owner.insert(f)),
-      phantom: PhantomData,
+      source: source.type_erased(),
+      inner: Scope::with_current_scope(|scope| {
+        scope.owner.insert(Box::new(annotate(move |x| {
+          f(x.downcast_ref::<S>().expect("value has wrong type"))
+        })) as Box<dyn Fn(&dyn Any) -> &T>)
+      }),
     }
   }
 }
 
-impl<S, T, F> PartialEq for ComputedRefSignal<S, T, F> {
+impl<T> SignalLike for ComputedRefSignal<T>
+where
+  T: 'static,
+{
+  type Target = T;
+  type Ref = SignalRef<T>;
+
+  fn get(&self) -> Self::Ref {
+    SignalRef::ComputedRef(self.source.inner.read(), self.inner.read())
+  }
+}
+
+impl<T> PartialEq for ComputedRefSignal<T> {
   fn eq(&self, other: &Self) -> bool {
     GenerationalBox::ptr_eq(&self.inner, &other.inner)
   }
 }
 
-impl<S, T, F> Eq for ComputedRefSignal<S, T, F> {}
+impl<T> Eq for ComputedRefSignal<T> {}
 
-impl<S, T, F> Clone for ComputedRefSignal<S, T, F> {
+impl<T> Clone for ComputedRefSignal<T> {
   fn clone(&self) -> Self {
     Self {
       source: self.source.clone(),
       inner: self.inner.clone(),
-      phantom: PhantomData,
     }
   }
 }
 
-impl<S, T, F> Copy for ComputedRefSignal<S, T, F> {}
-
-pub struct ComputedRefSignalRef<S, T, F>
-where
-  S: 'static,
-  F: 'static,
-{
-  source: SignalRef<S>,
-  inner: GenerationalRef<Ref<'static, F>>,
-  phantom: PhantomData<T>,
-}
-
-impl<S, T, F> Deref for ComputedRefSignalRef<S, T, F>
-where
-  F: Fn(&S) -> &T,
-{
-  type Target = T;
-
-  fn deref(&self) -> &T {
-    let source = self.source.deref();
-    (self.inner)(source)
-  }
-}
-
-impl<S, T, F> SignalLike for ComputedRefSignal<S, T, F>
-where
-  S: 'static,
-  F: Fn(&S) -> &T + 'static,
-{
-  type Target = T;
-  type Ref = ComputedRefSignalRef<S, T, F>;
-
-  fn get(&self) -> Self::Ref {
-    ComputedRefSignalRef {
-      source: self.source.get(),
-      inner: self.inner.read(),
-      phantom: PhantomData,
-    }
-  }
-}
+impl<T> Copy for ComputedRefSignal<T> {}
 
 pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
 where
@@ -373,9 +366,10 @@ where
 pub fn use_computed_ref<S, T, F>(
   source: Signal<S>,
   f: F,
-) -> ComputedRefSignal<S, T, F>
+) -> ComputedRefSignal<T>
 where
   S: 'static,
+  T: 'static,
   F: Fn(&S) -> &T + 'static,
 {
   ComputedRefSignal::new(source, f)
