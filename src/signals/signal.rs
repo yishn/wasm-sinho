@@ -205,8 +205,13 @@ where
   }
 
   pub fn set(&self, value: T) {
-    let this = *self;
-    self.queue(Some(move || this.force_set(value)));
+    let signal = self.0;
+    self.queue(Some(move || signal.inner.write().value = Box::new(value)));
+  }
+
+  pub(crate) fn set_box(&self, value: Box<dyn Any>) {
+    let signal = self.0;
+    self.queue(Some(move || signal.inner.write().value = value));
   }
 
   pub fn update_mut(&self, f: impl FnOnce(&mut T) + 'static) {
@@ -231,6 +236,10 @@ where
       .expect("value has wrong type"));
 
     self.set(value);
+  }
+
+  pub(crate) fn transmute<U>(&self) -> SignalSetter<U> {
+    SignalSetter(self.0.transmute())
   }
 }
 
@@ -262,6 +271,15 @@ where
 }
 
 pub struct RefSignal<T>(SignalSetter<T>);
+
+impl<T> RefSignal<T>
+where
+  T: 'static,
+{
+  pub(crate) fn transmute<U>(&self) -> RefSignal<U> {
+    RefSignal(self.0.transmute())
+  }
+}
 
 impl<T> SignalLike for RefSignal<T>
 where
@@ -304,6 +322,12 @@ impl<T> Clone for RefSignal<T> {
 }
 
 impl<T> Copy for RefSignal<T> {}
+
+impl<T> From<RefSignal<T>> for Signal<T> {
+  fn from(value: RefSignal<T>) -> Self {
+    value.0.0
+  }
+}
 
 pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
 where
