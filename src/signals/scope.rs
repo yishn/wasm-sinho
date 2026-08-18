@@ -4,6 +4,7 @@ use std::{
   cell::RefCell, collections::HashMap, fmt::Debug, mem::ManuallyDrop,
   thread::LocalKey,
 };
+use wasm_bindgen::UnwrapThrowExt;
 
 #[derive(Debug, Default, Clone, Copy, Hash, PartialEq, Eq)]
 pub(super) struct ScopeId(usize);
@@ -143,14 +144,14 @@ impl Scope {
 
   pub(super) fn with_current_scope<T>(f: impl FnOnce(&Scope) -> T) -> T {
     let id = Global::with(GLOBAL_STATE, |s| s.curr_scope);
-    Scope::with_scope(id, |x| f(x.unwrap()))
+    Scope::with_scope(id, |x| f(x.unwrap_throw()))
   }
 
   pub(super) fn with_current_scope_mut<T>(
     f: impl FnOnce(&mut Scope) -> T,
   ) -> T {
     let id = Global::with(GLOBAL_STATE, |s| s.curr_scope);
-    Scope::with_scope_mut(id, |x| f(x.unwrap()))
+    Scope::with_scope_mut(id, |x| f(x.unwrap_throw()))
   }
 
   pub(super) fn run<T>(id: ScopeId, f: impl FnOnce() -> T) -> Option<T> {
@@ -318,7 +319,7 @@ pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, ScopeHandle) {
   Scope::with_current_scope_mut(|parent| parent.subscopes.push(id));
   Global::with_mut(SCOPES, |scopes| scopes.insert(id, scope));
 
-  let result = Scope::run(id, f).unwrap();
+  let result = Scope::run(id, f).unwrap_throw();
 
   Global::with_mut(GLOBAL_STATE, move |s| {
     s.curr_batch = prev_batch;

@@ -9,6 +9,7 @@ use std::{
   marker::PhantomData,
   ops::Deref,
 };
+use wasm_bindgen::UnwrapThrowExt;
 
 #[non_exhaustive]
 pub enum SignalRef<T> {
@@ -29,7 +30,7 @@ where
       SignalRef::Signal(gen_ref) => gen_ref
         .value
         .downcast_ref::<T>()
-        .expect("value has wrong type"),
+        .expect_throw("type mismatch"),
     }
   }
 }
@@ -211,7 +212,7 @@ where
       .write()
       .value
       .downcast_mut::<T>()
-      .expect("value has wrong type"));
+      .expect_throw("type mismatch"));
 
     self.queue(None::<fn()>);
   }
@@ -223,7 +224,7 @@ where
       .write()
       .value
       .downcast_mut::<T>()
-      .expect("value has wrong type"));
+      .expect_throw("type mismatch"));
 
     self.set(value);
   }
