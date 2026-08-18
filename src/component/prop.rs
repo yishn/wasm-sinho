@@ -1,5 +1,5 @@
 use crate::{
-  signals::{RefSignal, SignalLike},
+  signals::{RefSignal, SignalLike, SignalRef},
   use_effect, use_ref,
 };
 use js_sys::{Function, JsString};
@@ -310,9 +310,8 @@ where
   T: 'static,
 {
   type Target = <RefSignal<T> as SignalLike>::Target;
-  type Ref = <RefSignal<T> as SignalLike>::Ref;
 
-  fn get(&self) -> Self::Ref {
+  fn get(&self) -> SignalRef<Self::Target> {
     self.signal.get()
   }
 }

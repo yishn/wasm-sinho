@@ -55,11 +55,10 @@ where
 
 pub trait SignalLike {
   type Target;
-  type Ref: Deref<Target = Self::Target>;
 
-  fn get(&self) -> Self::Ref;
+  fn get(&self) -> SignalRef<Self::Target>;
 
-  fn peek(&self) -> Self::Ref {
+  fn peek(&self) -> SignalRef<Self::Target> {
     let prev_untracked = Global::with_mut(GLOBAL_STATE, |s| {
       std::mem::replace(&mut s.curr_untracked, false)
     });
@@ -123,9 +122,8 @@ where
   T: 'static,
 {
   type Target = T;
-  type Ref = SignalRef<T>;
 
-  fn get(&self) -> Self::Ref {
+  fn get(&self) -> SignalRef<Self::Target> {
     Global::with(GLOBAL_STATE, |s| {
       if let Some(curr_effect) = s.curr_effect
         && !s.curr_untracked
@@ -254,9 +252,8 @@ where
   F: Fn() -> T,
 {
   type Target = T;
-  type Ref = SignalRef<T>;
 
-  fn get(&self) -> Self::Ref {
+  fn get(&self) -> SignalRef<Self::Target> {
     SignalRef::Owned(self())
   }
 }
@@ -277,9 +274,8 @@ where
   T: 'static,
 {
   type Target = T;
-  type Ref = SignalRef<T>;
 
-  fn get(&self) -> Self::Ref {
+  fn get(&self) -> SignalRef<Self::Target> {
     self.0.0.get()
   }
 }
