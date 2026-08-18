@@ -149,4 +149,43 @@ mod tests {
 
     drop(handle);
   }
+
+  #[test]
+  fn ref_signal_set_updates_dependants() {
+    let (logs, logs_setter) = use_signal(vec![]);
+
+    let (_, handle) = use_subscope(|| {
+      let value = use_ref(0);
+
+      use_effect(move || {
+        logs_setter.update_mut(move |logs| logs.push(*value.get()));
+      });
+
+      value.set(1);
+      value.set(2);
+    });
+
+    assert_eq!(&*logs.get(), &vec![0, 1, 2]);
+    drop(handle);
+  }
+
+  #[test]
+  fn ref_signal_set_signal_updates_dependants() {
+    let (logs, logs_setter) = use_signal(vec![]);
+    let (source, source_setter) = use_signal(1);
+
+    let (_, handle) = use_subscope(|| {
+      let value = use_ref(0);
+
+      use_effect(move || {
+        logs_setter.update_mut(move |logs| logs.push(*value.get()));
+      });
+
+      value.set_signal(source);
+      source_setter.set(2);
+    });
+
+    assert_eq!(&*logs.get(), &vec![0, 1, 2]);
+    drop(handle);
+  }
 }
