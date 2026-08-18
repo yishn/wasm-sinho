@@ -1,7 +1,7 @@
 use super::{
   GLOBAL_STATE, Global, Scope, ScopeId, Signal, SignalLike, Unknown, use_batch,
 };
-use generational_box::{GenerationalBox, Owner, UnsyncStorage};
+use generational_box::GenerationalBox;
 use std::fmt::Debug;
 
 pub trait Deps {

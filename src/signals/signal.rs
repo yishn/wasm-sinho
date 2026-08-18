@@ -16,6 +16,8 @@ pub enum SignalRef<T> {
   Owned(T),
   #[allow(private_interfaces)]
   Signal(GenerationalRef<Ref<'static, SignalInner>>),
+  #[allow(private_interfaces)]
+  RefSignalOwned(GenerationalRef<Ref<'static, SignalInner>>),
 }
 
 impl<T> Deref for SignalRef<T>
@@ -31,6 +33,15 @@ where
         .value
         .downcast_ref::<T>()
         .expect_throw("type mismatch"),
+      SignalRef::RefSignalOwned(gen_ref) => match gen_ref
+        .value
+        .downcast_ref::<RefSignalValue<T>>()
+        .expect_throw("type mismatch")
+      {
+        RefSignalValue::Owned(val) => Some(val),
+        _ => None,
+      }
+      .expect_throw("variant mismatch"),
     }
   }
 }
@@ -258,14 +269,39 @@ where
   }
 }
 
-pub struct RefSignal<T>(SignalSetter<T>);
+enum RefSignalValue<T> {
+  SignalLike(Box<dyn SignalLike<Target = T>>),
+  Owned(T),
+}
+
+pub struct RefSignal<T>(
+  Signal<RefSignalValue<T>>,
+  SignalSetter<RefSignalValue<T>>,
+);
 
 impl<T> RefSignal<T>
 where
   T: 'static,
 {
-  pub(crate) fn transmute<U>(&self) -> RefSignal<U> {
-    RefSignal(self.0.transmute())
+  pub fn force_set(&self, value: T) {
+    self.1.force_set(RefSignalValue::Owned(value));
+  }
+
+  pub fn set(&self, value: T) {
+    self.1.set(RefSignalValue::Owned(value));
+  }
+
+  pub fn force_set_signal(
+    &self,
+    signal: impl SignalLike<Target = T> + 'static,
+  ) {
+    self
+      .1
+      .force_set(RefSignalValue::SignalLike(Box::new(signal)));
+  }
+
+  pub fn set_signal(&self, signal: impl SignalLike<Target = T> + 'static) {
+    self.1.set(RefSignalValue::SignalLike(Box::new(signal)));
   }
 }
 
@@ -276,15 +312,15 @@ where
   type Target = T;
 
   fn get(&self) -> SignalRef<Self::Target> {
-    self.0.0.get()
-  }
-}
+    let result = match &*self.0.get() {
+      RefSignalValue::SignalLike(signal_like) => Some(signal_like.get()),
+      RefSignalValue::Owned(_) => None,
+    };
 
-impl<T> Deref for RefSignal<T> {
-  type Target = SignalSetter<T>;
-
-  fn deref(&self) -> &Self::Target {
-    &self.0
+    result.unwrap_or_else(|| {
+      // RefSignalValue::Owned variant
+      SignalRef::RefSignalOwned(self.0.inner.read())
+    })
   }
 }
 
@@ -296,7 +332,7 @@ impl<T> Debug for RefSignal<T> {
 
 impl<T> PartialEq for RefSignal<T> {
   fn eq(&self, other: &Self) -> bool {
-    self.0.0 == other.0.0
+    self.0 == other.0
   }
 }
 
@@ -304,17 +340,11 @@ impl<T> Eq for RefSignal<T> {}
 
 impl<T> Clone for RefSignal<T> {
   fn clone(&self) -> Self {
-    Self(self.0.clone())
+    Self(self.0.clone(), self.1.clone())
   }
 }
 
 impl<T> Copy for RefSignal<T> {}
-
-impl<T> From<RefSignal<T>> for Signal<T> {
-  fn from(value: RefSignal<T>) -> Self {
-    value.0.0
-  }
-}
 
 pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
 where
@@ -328,7 +358,8 @@ pub fn use_ref<T>(value: T) -> RefSignal<T>
 where
   T: 'static,
 {
-  RefSignal(use_signal(value).1)
+  let (signal, setter) = use_signal(RefSignalValue::Owned(value));
+  RefSignal(signal, setter)
 }
 
 pub fn use_memo<T>(mut f: impl FnMut() -> T + 'static) -> Signal<T>
