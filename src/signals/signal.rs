@@ -91,7 +91,7 @@ impl Debug for SignalInner {
 }
 
 #[derive(Debug, Clone, Copy, Default, Hash)]
-pub(super) struct Unknown;
+pub(crate) struct Unknown;
 
 pub struct Signal<T> {
   pub(super) inner: GenerationalBox<SignalInner>,
@@ -114,15 +114,11 @@ where
     }
   }
 
-  pub(super) fn transmute<U>(&self) -> Signal<U> {
+  pub(crate) fn transmute<U>(&self) -> Signal<U> {
     Signal {
       inner: self.inner,
       phantom: PhantomData,
     }
-  }
-
-  pub(super) fn type_erased(&self) -> Signal<Unknown> {
-    self.transmute::<Unknown>()
   }
 }
 
@@ -138,7 +134,7 @@ where
       if let Some(curr_effect) = s.curr_effect
         && !s.curr_untracked
       {
-        curr_effect.inner.write().deps.push(self.type_erased());
+        curr_effect.inner.write().deps.push(self.transmute());
         self.inner.write().effects.push(curr_effect);
       }
     });
@@ -238,6 +234,12 @@ where
   }
 }
 
+impl<T> Debug for SignalSetter<T> {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_tuple("SignalSetter").field(&self.0).finish()
+  }
+}
+
 impl<T> Clone for SignalSetter<T> {
   fn clone(&self) -> Self {
     Self(self.0.clone())
@@ -259,12 +261,63 @@ where
   }
 }
 
+pub struct RefSignal<T>(SignalSetter<T>);
+
+impl<T> SignalLike for RefSignal<T>
+where
+  T: 'static,
+{
+  type Target = T;
+  type Ref = SignalRef<T>;
+
+  fn get(&self) -> Self::Ref {
+    self.0.0.get()
+  }
+}
+
+impl<T> Deref for RefSignal<T> {
+  type Target = SignalSetter<T>;
+
+  fn deref(&self) -> &Self::Target {
+    &self.0
+  }
+}
+
+impl<T> Debug for RefSignal<T> {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_tuple("RefSignal").field(&self.0).finish()
+  }
+}
+
+impl<T> PartialEq for RefSignal<T> {
+  fn eq(&self, other: &Self) -> bool {
+    self.0.0 == other.0.0
+  }
+}
+
+impl<T> Eq for RefSignal<T> {}
+
+impl<T> Clone for RefSignal<T> {
+  fn clone(&self) -> Self {
+    Self(self.0.clone())
+  }
+}
+
+impl<T> Copy for RefSignal<T> {}
+
 pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
 where
   T: 'static,
 {
   let signal = Signal::new(value);
   (signal, SignalSetter(signal))
+}
+
+pub fn use_ref<T>(value: T) -> RefSignal<T>
+where
+  T: 'static,
+{
+  RefSignal(use_signal(value).1)
 }
 
 pub fn use_memo<T>(mut f: impl FnMut() -> T + 'static) -> Signal<T>
