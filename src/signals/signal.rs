@@ -362,6 +362,17 @@ where
   RefSignal(signal, setter)
 }
 
+pub fn use_ref_with_signal<T>(
+  value: impl SignalLike<Target = T> + 'static,
+) -> RefSignal<T>
+where
+  T: 'static,
+{
+  let (signal, setter) =
+    use_signal(RefSignalValue::SignalLike(Box::new(value)));
+  RefSignal(signal, setter)
+}
+
 pub fn use_memo<T>(mut f: impl FnMut() -> T + 'static) -> Signal<T>
 where
   T: 'static,

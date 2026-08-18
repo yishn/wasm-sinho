@@ -246,10 +246,9 @@ where
   use_effect_inner(f, true, None::<()>);
 }
 
-pub fn use_effect_with_deps<C, D>(f: impl FnMut() -> C + 'static, deps: D)
+pub fn use_effect_with_deps<C>(f: impl FnMut() -> C + 'static, deps: impl Deps)
 where
   C: Cleanup + 'static,
-  D: Deps,
 {
   use_effect_inner(f, false, Some(deps));
 }

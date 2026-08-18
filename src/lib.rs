@@ -3,5 +3,5 @@ pub mod signals;
 
 pub use signals::{
   flush_batch, use_batch, use_effect, use_effect_with_deps, use_memo, use_ref,
-  use_signal,
+  use_ref_with_signal, use_signal,
 };
