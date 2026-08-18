@@ -60,10 +60,7 @@ pub trait SignalLike {
 
   fn peek(&self) -> Self::Ref {
     let prev_untracked = Global::with_mut(GLOBAL_STATE, |s| {
-      let prev_untracked = s.curr_untracked;
-      s.curr_untracked = false;
-
-      prev_untracked
+      std::mem::replace(&mut s.curr_untracked, false)
     });
 
     let result = self.get();
@@ -102,13 +99,11 @@ impl<T> Signal<T>
 where
   T: 'static,
 {
-  pub(super) fn new(value: T) -> Self {
+  pub(super) fn new(scope: &Scope, value: T) -> Self {
     Self {
-      inner: Scope::with_current_scope(|scope| {
-        scope.owner.insert(SignalInner {
-          value: Box::new(value),
-          effects: vec![],
-        })
+      inner: scope.owner.insert(SignalInner {
+        value: Box::new(value),
+        effects: vec![],
       }),
       phantom: PhantomData,
     }
@@ -207,11 +202,6 @@ where
   pub fn set(&self, value: T) {
     let signal = self.0;
     self.queue(Some(move || signal.inner.write().value = Box::new(value)));
-  }
-
-  pub(crate) fn set_box(&self, value: Box<dyn Any>) {
-    let signal = self.0;
-    self.queue(Some(move || signal.inner.write().value = value));
   }
 
   pub fn update_mut(&self, f: impl FnOnce(&mut T) + 'static) {
@@ -333,7 +323,7 @@ pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
 where
   T: 'static,
 {
-  let signal = Signal::new(value);
+  let signal = Scope::with_current_scope(|scope| Signal::new(scope, value));
   (signal, SignalSetter(signal))
 }
 
@@ -348,17 +338,17 @@ pub fn use_memo<T>(mut f: impl FnMut() -> T + 'static) -> Signal<T>
 where
   T: 'static,
 {
-  let memo = Signal::new(None::<T>);
-  let memo = memo.transmute::<T>();
-  let set_memo = SignalSetter(memo);
+  let (memo, memo_setter) = use_signal(None::<T>);
+  let (memo, memo_setter) =
+    (memo.transmute::<T>(), memo_setter.transmute::<T>());
 
   let mut first_time = true;
 
   use_priority_effect(move || {
     if first_time {
-      set_memo.force_set(f());
+      memo_setter.force_set(f());
     } else {
-      set_memo.set(f());
+      memo_setter.set(f());
     }
 
     first_time = false;

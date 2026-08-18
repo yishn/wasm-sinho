@@ -1,7 +1,7 @@
 use super::{
   GLOBAL_STATE, Global, Scope, ScopeId, Signal, SignalLike, Unknown, use_batch,
 };
-use generational_box::GenerationalBox;
+use generational_box::{GenerationalBox, Owner, UnsyncStorage};
 use std::fmt::Debug;
 
 pub trait Deps {
@@ -68,12 +68,17 @@ pub(super) struct Effect {
 }
 
 impl Effect {
-  pub fn new<F, C>(mut f: F, priority: bool, fixed_deps: bool) -> Self
+  pub fn new<F, C>(
+    scope: &mut Scope,
+    priority: bool,
+    fixed_deps: bool,
+    mut f: F,
+  ) -> Self
   where
     F: FnMut() -> C + 'static,
     C: Cleanup + 'static,
   {
-    let result = Scope::with_current_scope(|scope| Self {
+    let result = Self {
       scope: scope.id,
       priority,
       fixed_deps,
@@ -85,12 +90,9 @@ impl Effect {
         })),
         deps: vec![],
       }),
-    });
+    };
 
-    Scope::with_current_scope_mut(|scope| {
-      scope.effects.push(result);
-    });
-
+    scope.effects.push(result);
     result
   }
 
@@ -213,7 +215,9 @@ fn use_effect_inner<C, D>(
   C: Cleanup + 'static,
   D: Deps,
 {
-  let effect = Effect::new(f, priority, deps.is_some());
+  let effect = Scope::with_current_scope_mut(|scope| {
+    Effect::new(scope, priority, deps.is_some(), f)
+  });
 
   effect.run(deps);
 

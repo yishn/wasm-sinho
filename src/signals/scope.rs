@@ -305,12 +305,13 @@ pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, ScopeHandle) {
   });
 
   let scope = Global::with_mut(GLOBAL_STATE, |s| {
-    let id = {
-      s.scope_id_counter.0 += 1;
-      s.scope_id_counter
-    };
-
-    Scope::new(id, Some(s.curr_scope))
+    Scope::new(
+      {
+        s.scope_id_counter.0 += 1;
+        s.scope_id_counter
+      },
+      Some(s.curr_scope),
+    )
   });
   let id = scope.id;
 
