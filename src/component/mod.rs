@@ -1,3 +1,3 @@
-mod props;
+mod prop;
 
-pub use props::*;
+pub use prop::*;
