@@ -1,4 +1,4 @@
-mod props;
+pub mod component;
 pub mod signals;
 
 pub use signals::{

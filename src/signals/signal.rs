@@ -91,7 +91,7 @@ impl Debug for SignalInner {
 }
 
 #[derive(Debug, Clone, Copy, Default, Hash)]
-pub(crate) struct Unknown;
+pub(super) struct Unknown;
 
 pub struct Signal<T> {
   pub(super) inner: GenerationalBox<SignalInner>,
