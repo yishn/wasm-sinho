@@ -1,7 +1,7 @@
 use super::{
   Effect, GLOBAL_STATE, Global, Scope, use_batch, use_priority_effect,
 };
-use generational_box::{GenerationalBox, GenerationalRef, Storage};
+use generational_box::{GenerationalBox, GenerationalRef};
 use std::{
   any::Any,
   cell::Ref,
@@ -60,7 +60,7 @@ pub struct SignalMap<S, F> {
 
 impl<S, T, F, U> SignalLike for SignalMap<S, F>
 where
-  S: SignalLike<Target = T> + Copy,
+  S: SignalLike<Target = T>,
   T: 'static,
   F: Fn(&T) -> &U + Copy + 'static,
   U: ?Sized + 'static,
@@ -99,13 +99,13 @@ pub trait SignalLike {
     result
   }
 
-  fn map<F, T>(&self, f: F) -> SignalMap<Self, F>
+  fn map<F, T>(self, f: F) -> SignalMap<Self, F>
   where
-    Self: Sized + Copy,
+    Self: Sized,
     F: Fn(&Self::Target) -> &T,
     T: ?Sized,
   {
-    SignalMap { source: *self, f }
+    SignalMap { source: self, f }
   }
 }
 
