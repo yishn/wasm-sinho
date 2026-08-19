@@ -7,6 +7,7 @@ use js_sys::{
 };
 use std::{fmt::Debug, marker::PhantomData};
 use wasm_bindgen::{JsCast, JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
+use web_sys::console;
 
 pub trait JsPropType: Sized + 'static {
   type JsType: JsCast + JsGeneric;
@@ -34,13 +35,13 @@ impl JsPropType for JsValue {
 
 #[wasm_bindgen(module = "/src/component/prop.js")]
 extern "C" {
-  #[wasm_bindgen(thread_local_v2)]
+  #[wasm_bindgen(thread_local_v2, js_name = "stringAttrTransform")]
   static STRING_ATTR_TRANSFORM: Function<fn(JsString) -> JsString>;
-  #[wasm_bindgen(thread_local_v2)]
+  #[wasm_bindgen(thread_local_v2, js_name = "numberAttrTransform")]
   static NUMBER_ATTR_TRANSFORM: Function<fn(JsString) -> Number>;
-  #[wasm_bindgen(thread_local_v2)]
+  #[wasm_bindgen(thread_local_v2, js_name = "booleanAttrTransform")]
   static BOOLEAN_ATTR_TRANSFORM: Function<fn(JsString) -> Boolean>;
-  #[wasm_bindgen(thread_local_v2)]
+  #[wasm_bindgen(thread_local_v2, js_name = "jsonAttrTransform")]
   static JSON_ATTR_TRANSFORM: Function<fn(JsString) -> JsValue>;
 
   #[wasm_bindgen(js_name = "camelCaseToKebabCase")]
@@ -329,8 +330,7 @@ where
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     f.debug_struct("Prop")
       .field("signal", &self.signal)
-      .field("js", &self.js)
-      .field("js_setter", &self.js_setter)
+      .field("js", &self.js.get())
       .finish()
   }
 }
@@ -400,26 +400,25 @@ impl _WasmJsProp {
   }
 }
 
-#[cfg(test)]
-mod tests {
-  use super::*;
+#[wasm_bindgen(start)]
+pub fn start() {
+  #[derive(Debug)]
+  struct Counter {
+    greeting: Prop<String>,
+    count: Prop<i32>,
+  }
 
-  #[test]
-  fn test() {
-    struct Counter {
-      greeting: Prop<String>,
-      count: Prop<i32>,
-    }
-
-    impl Default for Counter {
-      fn default() -> Self {
-        Self {
-          greeting: Prop::define("Hello".into())
-            .with_js(PropJsOpts::define("greeting").with_attr()),
-          count: Prop::define(0)
-            .with_js(PropJsOpts::define("count").with_attr()),
-        }
+  impl Default for Counter {
+    fn default() -> Self {
+      Self {
+        greeting: Prop::define("Hello".into())
+          .with_js(PropJsOpts::define("greeting").with_attr()),
+        count: Prop::define(0).with_js(PropJsOpts::define("count").with_attr()),
       }
     }
   }
+
+  let counter = Counter::default();
+
+  console::log_1(&format!("{}", counter.count.get()).into());
 }
