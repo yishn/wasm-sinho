@@ -1,7 +1,7 @@
 use super::{
   Effect, GLOBAL_STATE, Global, Scope, use_batch, use_priority_effect,
 };
-use generational_box::{GenerationalBox, GenerationalRef};
+use generational_box::{GenerationalBox, GenerationalRef, Storage};
 use std::{
   any::Any,
   cell::Ref,
@@ -12,43 +12,31 @@ use std::{
 use wasm_bindgen::UnwrapThrowExt;
 
 #[non_exhaustive]
-pub enum SignalRef<T> {
-  Owned(T),
-  #[allow(private_interfaces)]
-  Signal(GenerationalRef<Ref<'static, SignalInner>>),
-  #[allow(private_interfaces)]
-  RefSignalOwned(GenerationalRef<Ref<'static, SignalInner>>),
+pub enum SignalRef<T>
+where
+  T: ?Sized + 'static,
+{
+  Owned(Box<dyn Any>, Box<dyn Fn(&dyn Any) -> &T>),
+  GenRef(GenerationalRef<Ref<'static, T>>),
 }
 
 impl<T> Deref for SignalRef<T>
 where
-  T: 'static,
+  T: ?Sized + 'static,
 {
   type Target = T;
 
   fn deref(&self) -> &Self::Target {
     match self {
-      SignalRef::Owned(val) => val,
-      SignalRef::Signal(gen_ref) => gen_ref
-        .value
-        .downcast_ref::<T>()
-        .expect_throw("type mismatch"),
-      SignalRef::RefSignalOwned(gen_ref) => match gen_ref
-        .value
-        .downcast_ref::<RefSignalValue<T>>()
-        .expect_throw("type mismatch")
-      {
-        RefSignalValue::Owned(val) => Some(val),
-        _ => None,
-      }
-      .expect_throw("variant mismatch"),
+      SignalRef::Owned(source, f) => f(source),
+      SignalRef::GenRef(gen_ref) => &gen_ref,
     }
   }
 }
 
 impl<T> Display for SignalRef<T>
 where
-  T: Display + 'static,
+  T: ?Sized + Display + 'static,
 {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     self.deref().fmt(f)
@@ -57,21 +45,49 @@ where
 
 impl<T> Debug for SignalRef<T>
 where
-  T: Debug + 'static,
+  T: ?Sized + Debug + 'static,
 {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     self.deref().fmt(f)
   }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct SignalMap<S, F> {
+  source: S,
+  f: F,
+}
+
+impl<S, T, F, U> SignalLike for SignalMap<S, F>
+where
+  S: SignalLike<Target = T> + Copy,
+  T: 'static,
+  F: Fn(&T) -> &U + Copy + 'static,
+  U: ?Sized + 'static,
+{
+  type Target = U;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    match self.source.get() {
+      SignalRef::Owned(x, g) => {
+        let f = self.f;
+        SignalRef::Owned(x, Box::new(move |x| f(g(x))))
+      }
+      SignalRef::GenRef(gen_ref) => SignalRef::GenRef(
+        gen_ref.map(|r| Ref::map(r, |inner| (&self.f)(&inner))),
+      ),
+    }
+  }
+}
+
 pub trait SignalLike {
-  type Target;
+  type Target: ?Sized + 'static;
 
   fn get(&self) -> SignalRef<Self::Target>;
 
   fn peek(&self) -> SignalRef<Self::Target> {
     let prev_untracked = Global::with_mut(GLOBAL_STATE, |s| {
-      std::mem::replace(&mut s.curr_untracked, false)
+      std::mem::replace(&mut s.curr_untracked, true)
     });
 
     let result = self.get();
@@ -81,6 +97,15 @@ pub trait SignalLike {
     });
 
     result
+  }
+
+  fn map<F, T>(&self, f: F) -> SignalMap<Self, F>
+  where
+    Self: Sized + Copy,
+    F: Fn(&Self::Target) -> &T,
+    T: ?Sized,
+  {
+    SignalMap { source: *self, f }
   }
 }
 
@@ -144,7 +169,14 @@ where
       }
     });
 
-    SignalRef::Signal(self.inner.read())
+    SignalRef::GenRef(self.inner.read().map(|r| {
+      Ref::map(r, |inner| {
+        inner
+          .value
+          .downcast_ref::<T>()
+          .expect_throw("type mismatch")
+      })
+    }))
   }
 }
 
@@ -265,13 +297,16 @@ where
   type Target = T;
 
   fn get(&self) -> SignalRef<Self::Target> {
-    SignalRef::Owned(self())
+    SignalRef::Owned(
+      Box::new(self()),
+      Box::new(|x| x.downcast_ref::<T>().expect_throw("type mismatch")),
+    )
   }
 }
 
 enum RefSignalValue<T> {
-  SignalLike(Box<dyn SignalLike<Target = T>>),
-  Owned(T),
+  Signal(Box<dyn SignalLike<Target = T>>),
+  Source(T),
 }
 
 pub struct RefSignal<T>(
@@ -284,24 +319,22 @@ where
   T: 'static,
 {
   pub fn force_set(&self, value: T) {
-    self.1.force_set(RefSignalValue::Owned(value));
+    self.1.force_set(RefSignalValue::Source(value));
   }
 
   pub fn set(&self, value: T) {
-    self.1.set(RefSignalValue::Owned(value));
+    self.1.set(RefSignalValue::Source(value));
   }
 
   pub fn force_set_signal(
     &self,
     signal: impl SignalLike<Target = T> + 'static,
   ) {
-    self
-      .1
-      .force_set(RefSignalValue::SignalLike(Box::new(signal)));
+    self.1.force_set(RefSignalValue::Signal(Box::new(signal)));
   }
 
   pub fn set_signal(&self, signal: impl SignalLike<Target = T> + 'static) {
-    self.1.set(RefSignalValue::SignalLike(Box::new(signal)));
+    self.1.set(RefSignalValue::Signal(Box::new(signal)));
   }
 }
 
@@ -313,13 +346,24 @@ where
 
   fn get(&self) -> SignalRef<Self::Target> {
     let result = match &*self.0.get() {
-      RefSignalValue::SignalLike(signal_like) => Some(signal_like.get()),
-      RefSignalValue::Owned(_) => None,
+      RefSignalValue::Signal(signal_like) => Some(signal_like.get()),
+      RefSignalValue::Source(_) => None,
     };
 
     result.unwrap_or_else(|| {
-      // RefSignalValue::Owned variant
-      SignalRef::RefSignalOwned(self.0.inner.read())
+      // RefSignalValue::Source variant
+      SignalRef::GenRef(self.0.inner.read().map(|r| {
+        Ref::map(r, |inner| {
+          inner
+            .value
+            .downcast_ref::<RefSignalValue<T>>()
+            .and_then(|value| match value {
+              RefSignalValue::Source(value) => Some(value),
+              _ => None,
+            })
+            .expect_throw("type mismatch")
+        })
+      }))
     })
   }
 }
@@ -358,7 +402,7 @@ pub fn use_ref<T>(value: T) -> RefSignal<T>
 where
   T: 'static,
 {
-  let (signal, setter) = use_signal(RefSignalValue::Owned(value));
+  let (signal, setter) = use_signal(RefSignalValue::Source(value));
   RefSignal(signal, setter)
 }
 
@@ -368,8 +412,7 @@ pub fn use_ref_with_signal<T>(
 where
   T: 'static,
 {
-  let (signal, setter) =
-    use_signal(RefSignalValue::SignalLike(Box::new(value)));
+  let (signal, setter) = use_signal(RefSignalValue::Signal(Box::new(value)));
   RefSignal(signal, setter)
 }
 
