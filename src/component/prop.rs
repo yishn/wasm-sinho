@@ -191,8 +191,8 @@ impl<T> PropJsOpts<T>
 where
   T: JsPropType,
 {
-  pub fn define(name: impl Into<JsString>) -> Self {
-    let name = name.into();
+  pub fn define() -> Self {
+    let name = JsString::default();
 
     Self {
       attr_name: camel_case_to_kebab_case(&name),
@@ -278,10 +278,16 @@ where
     }
   }
 
-  pub fn with_js(self, opts: PropJsOpts<T>) -> Self
+  pub fn with_js(
+    self,
+    name: impl Into<JsString>,
+    mut opts: PropJsOpts<T>,
+  ) -> Self
   where
     T: JsPropType,
   {
+    opts.name = name.into();
+
     use_effect(move || {
       self.js.get().as_ref().and_then(|js| {
         js.on_change.as_ref().map(|on_change| {
@@ -412,13 +418,14 @@ pub fn start() {
     fn default() -> Self {
       Self {
         greeting: Prop::define("Hello".into())
-          .with_js(PropJsOpts::define("greeting").with_attr()),
-        count: Prop::define(0).with_js(PropJsOpts::define("count").with_attr()),
+          .with_js("greeting", PropJsOpts::define().with_attr()),
+        count: Prop::define(0)
+          .with_js("count", PropJsOpts::define().with_attr()),
       }
     }
   }
 
   let counter = Counter::default();
 
-  console::log_1(&format!("{}", counter.count.get()).into());
+  console::log_1(&format!("{:#?}", counter).into());
 }
