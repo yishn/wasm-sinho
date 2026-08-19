@@ -1,6 +1,6 @@
 use crate::{
-  signals::{RefSignal, SignalLike, SignalRef},
-  use_effect, use_ref,
+  signals::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
+  use_effect, use_ref, use_signal,
 };
 use js_sys::{Function, JsString};
 use std::{fmt::Debug, marker::PhantomData};
@@ -36,6 +36,9 @@ extern "C" {
   static BOOLEAN_ATTR_TRANSFORM: Function;
   #[wasm_bindgen(thread_local_v2)]
   static JSON_ATTR_TRANSFORM: Function;
+
+  #[wasm_bindgen(js_name = "camelCaseToKebabCase")]
+  fn camel_case_to_kebab_case(input: &JsString) -> JsString;
 }
 
 impl JsPropType for JsString {
@@ -130,90 +133,63 @@ where
   }
 }
 
-pub struct JsPropOpts<T> {
+pub struct PropJsOpts<T> {
   name: JsString,
-  attr: Option<AttributeOpts<T>>,
+  attr_name: JsString,
+  attr_static: bool,
+  attr_transform: Option<Function>,
   on_change: Option<Function>,
   phantom: PhantomData<T>,
 }
 
-impl<T> JsPropOpts<T>
+impl<T> PropJsOpts<T>
 where
   T: JsPropType,
 {
   pub fn define(name: impl Into<JsString>) -> Self {
+    let name = name.into();
+
     Self {
-      name: name.into(),
-      attr: None,
+      attr_name: camel_case_to_kebab_case(&name),
+      attr_static: false,
+      attr_transform: None,
+      name,
       on_change: None,
       phantom: PhantomData,
     }
   }
 
-  pub fn with_attr(mut self, opts: AttributeOpts<T>) -> Self {
-    self.attr = Some(opts);
-    self
-  }
-}
-
-impl<T> Debug for JsPropOpts<T> {
-  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    f.debug_struct("JsPropOpts")
-      .field("name", &self.name)
-      .field("attr", &self.attr)
-      .field("on_change", &self.on_change)
-      .field("phantom", &self.phantom)
-      .finish()
-  }
-}
-
-pub struct AttributeOpts<T> {
-  name: JsString,
-  r#static: bool,
-  transform: Function,
-  phantom: PhantomData<T>,
-}
-
-impl<T> AttributeOpts<T>
-where
-  T: JsPropType,
-{
-  pub fn define(name: impl Into<JsString>) -> Self
+  pub fn with_attr(self) -> Self
   where
     T: JsAttributePropType,
   {
-    Self::define_with_transform(name, T::attr_transform())
+    self.with_attr_transform(T::attr_transform())
   }
 
-  pub fn define_with_transform(
-    name: impl Into<JsString>,
-    transform: Function,
-  ) -> Self {
-    Self {
-      name: name.into(),
-      r#static: false,
-      transform,
-      phantom: PhantomData,
-    }
-  }
-
-  pub fn static_attr(mut self) -> Self {
-    self.r#static = true;
+  pub fn with_attr_transform(mut self, transform: Function) -> Self {
+    self.attr_transform = Some(transform);
     self
   }
 
-  pub fn with_transform(mut self, transform: Function) -> Self {
-    self.transform = transform;
+  pub fn with_attr_name(mut self, name: impl Into<JsString>) -> Self {
+    self.attr_name = name.into();
+    self
+  }
+
+  pub fn with_attr_static(mut self) -> Self {
+    self.attr_static = true;
     self
   }
 }
 
-impl<T> Debug for AttributeOpts<T> {
+impl<T> Debug for PropJsOpts<T> {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    f.debug_struct("AttributeOpts")
+    f.debug_struct("PropJsOpts")
       .field("name", &self.name)
-      .field("r#static", &self.r#static)
-      .field("transform", &self.transform)
+      .field("attr_name", &self.attr_name)
+      .field("attr_static", &self.attr_static)
+      .field("attr_transform", &self.attr_transform)
+      .field("on_change", &self.on_change)
       .field("phantom", &self.phantom)
       .finish()
   }
@@ -255,7 +231,8 @@ where
 
 pub struct Prop<T> {
   signal: RefSignal<T>,
-  js: RefSignal<Option<JsPropOpts<T>>>,
+  js: Signal<Option<PropJsOpts<T>>>,
+  js_setter: SignalSetter<Option<PropJsOpts<T>>>,
 }
 
 impl<T> Prop<T>
@@ -263,13 +240,16 @@ where
   T: 'static,
 {
   pub fn define(value: T) -> Self {
+    let (js, js_setter) = use_signal(None);
+
     Self {
       signal: use_ref(value),
-      js: use_ref(None),
+      js,
+      js_setter,
     }
   }
 
-  pub fn with_js(self, opts: JsPropOpts<T>) -> Self
+  pub fn with_js(self, opts: PropJsOpts<T>) -> Self
   where
     T: JsPropType,
   {
@@ -281,7 +261,7 @@ where
       });
     });
 
-    self.js.update_mut(|js| *js = Some(opts));
+    self.js_setter.force_set(Some(opts));
     self
   }
 }
@@ -299,7 +279,7 @@ where
   }
 
   fn on_change(&self, f: Function) {
-    self.js.update_mut(|js| {
+    self.js_setter.update_mut(|js| {
       js.as_mut().map(|js| js.on_change = Some(f));
     });
   }
@@ -321,6 +301,7 @@ impl<T> Debug for Prop<T> {
     f.debug_struct("Prop")
       .field("signal", &self.signal)
       .field("js", &self.js)
+      .field("js_setter", &self.js_setter)
       .finish()
   }
 }
@@ -330,8 +311,33 @@ impl<T> Clone for Prop<T> {
     Self {
       signal: self.signal.clone(),
       js: self.js.clone(),
+      js_setter: self.js_setter.clone(),
     }
   }
 }
 
 impl<T> Copy for Prop<T> {}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn test() {
+    struct Counter {
+      greeting: Prop<String>,
+      count: Prop<i32>,
+    }
+
+    impl Default for Counter {
+      fn default() -> Self {
+        Self {
+          greeting: Prop::define("Hello".into())
+            .with_js(PropJsOpts::define("greeting").with_attr()),
+          count: Prop::define(0)
+            .with_js(PropJsOpts::define("count").with_attr()),
+        }
+      }
+    }
+  }
+}
