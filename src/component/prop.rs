@@ -3,7 +3,8 @@ use crate::{
   use_effect, use_ref, use_signal,
 };
 use js_sys::{
-  Boolean, Function, JsGeneric, JsNullable, JsString, Number, Undefined,
+  Boolean, Function, JsGeneric, JsNullable, JsString, Number, TypeError,
+  Undefined,
 };
 use std::{fmt::Debug, marker::PhantomData};
 use wasm_bindgen::{JsCast, JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
@@ -12,20 +13,20 @@ use web_sys::console;
 pub trait JsPropType: Sized + 'static {
   type JsType: JsCast + JsGeneric;
 
-  fn from_js(value: Self::JsType) -> Option<Self>;
+  fn from_js(value: Self::JsType) -> Result<Self, Self::JsType>;
 
   fn to_js(&self) -> Self::JsType;
 }
 
-pub trait JsAttributePropType: JsPropType {
+pub trait AttributeJsPropType: JsPropType {
   fn attr_transform() -> Function<fn(JsString) -> Self::JsType>;
 }
 
 impl JsPropType for JsValue {
   type JsType = Self;
 
-  fn from_js(value: Self) -> Option<Self> {
-    Some(value)
+  fn from_js(value: Self) -> Result<Self, Self> {
+    Ok(value)
   }
 
   fn to_js(&self) -> Self {
@@ -54,8 +55,8 @@ macro_rules! impl_for_js_cast {
       impl JsPropType for $T {
         type JsType = Self;
 
-        fn from_js(value: Self) -> Option<Self> {
-          value.dyn_into::<Self>().ok()
+        fn from_js(value: Self) -> Result<Self, Self> {
+          Ok(value)
         }
 
         fn to_js(&self) -> Self {
@@ -63,7 +64,7 @@ macro_rules! impl_for_js_cast {
         }
       }
 
-      impl JsAttributePropType for $T {
+      impl AttributeJsPropType for $T {
         fn attr_transform() -> Function<fn(JsString) -> Self> {
           $F.with(|x| x.clone()).dyn_into().expect_throw("type mismatch")
         }
@@ -81,8 +82,8 @@ impl_for_js_cast! {
 impl JsPropType for String {
   type JsType = JsString;
 
-  fn from_js(value: Self::JsType) -> Option<Self> {
-    value.as_string()
+  fn from_js(value: Self::JsType) -> Result<Self, Self::JsType> {
+    value.as_string().ok_or(value)
   }
 
   fn to_js(&self) -> Self::JsType {
@@ -90,7 +91,7 @@ impl JsPropType for String {
   }
 }
 
-impl JsAttributePropType for String {
+impl AttributeJsPropType for String {
   fn attr_transform() -> Function<fn(JsString) -> Self::JsType> {
     STRING_ATTR_TRANSFORM.with(|x| x.clone())
   }
@@ -99,8 +100,8 @@ impl JsAttributePropType for String {
 impl JsPropType for bool {
   type JsType = Boolean;
 
-  fn from_js(value: Self::JsType) -> Option<Self> {
-    value.as_bool()
+  fn from_js(value: Self::JsType) -> Result<Self, Self::JsType> {
+    value.as_bool().ok_or(value)
   }
 
   fn to_js(&self) -> Self::JsType {
@@ -108,7 +109,7 @@ impl JsPropType for bool {
   }
 }
 
-impl JsAttributePropType for bool {
+impl AttributeJsPropType for bool {
   fn attr_transform() -> Function<fn(JsString) -> Boolean> {
     BOOLEAN_ATTR_TRANSFORM.with(|x| x.clone())
   }
@@ -120,8 +121,8 @@ macro_rules! impl_for_numbers {
       impl JsPropType for $T {
         type JsType = Number;
 
-        fn from_js(value: Number) -> Option<Self> {
-          value.as_f64().map(|n| n as $T)
+        fn from_js(value: Number) -> Result<Self, Number> {
+          value.as_f64().map(|n| n as $T).ok_or(value)
         }
 
         fn to_js(&self) -> Number {
@@ -129,7 +130,7 @@ macro_rules! impl_for_numbers {
         }
       }
 
-      impl JsAttributePropType for $T {
+      impl AttributeJsPropType for $T {
         fn attr_transform() -> Function<fn(JsString) -> Number> {
           NUMBER_ATTR_TRANSFORM.with(|x| x.clone())
         }
@@ -146,15 +147,10 @@ where
 {
   type JsType = JsNullable<T::JsType>;
 
-  fn from_js(value: Self::JsType) -> Option<Self> {
+  fn from_js(value: Self::JsType) -> Result<Self, Self::JsType> {
     match value.into_option() {
-      Some(js) => match T::from_js(js) {
-        Some(value) => Some(Some(value)),
-        None => {
-          return None;
-        }
-      },
-      None => Some(None),
+      Some(js) => Ok(Some(T::from_js(js).map_err(JsNullable::wrap)?)),
+      None => Ok(None),
     }
   }
 
@@ -166,142 +162,253 @@ where
   }
 }
 
-impl<T> JsAttributePropType for Option<T>
+impl<T> AttributeJsPropType for Option<T>
 where
-  T: JsAttributePropType,
+  T: AttributeJsPropType,
 {
   fn attr_transform() -> Function<fn(JsString) -> JsNullable<T::JsType>> {
     T::attr_transform().dyn_into().expect_throw("type mismatch")
   }
 }
 
-pub struct PropJsOpts<T>
-where
-  T: JsPropType,
-{
-  name: JsString,
-  attr_name: JsString,
-  attr_static: bool,
-  attr_transform: Option<Function<fn(JsString) -> T::JsType>>,
-  on_change: Option<Function<fn(T::JsType) -> Undefined>>,
-  phantom: PhantomData<T>,
+#[doc(hidden)]
+pub struct JsPropFinalized<T> {
+  from_js: Box<dyn Fn(JsValue) -> Result<T, JsValue>>,
+  to_js: Box<dyn Fn(&T) -> JsValue>,
 }
 
-impl<T> PropJsOpts<T>
-where
-  T: JsPropType,
-{
-  pub fn define() -> Self {
-    let name = JsString::default();
+#[doc(hidden)]
+pub struct JsPropAttributePending;
+
+#[doc(hidden)]
+pub struct JsPropAttributeFinalized;
+
+pub struct JsProp<T, C = (), A = ()> {
+  name: JsString,
+  on_change: Option<Function<fn(JsValue) -> Undefined>>,
+  conversion: C,
+  attr: bool,
+  attr_name: JsString,
+  attr_static: bool,
+  attr_transform: Option<Function<fn(JsString) -> JsValue>>,
+  phantom: PhantomData<(T, A)>,
+}
+
+impl<T> JsProp<T> {
+  pub fn new(name: impl Into<JsString>) -> Self {
+    let name = name.into();
 
     Self {
+      attr: false,
       attr_name: camel_case_to_kebab_case(&name),
       attr_static: false,
       attr_transform: None,
       name,
       on_change: None,
+      conversion: (),
+      phantom: PhantomData,
+    }
+  }
+}
+
+impl<T, C, A> JsProp<T, C, A> {
+  pub fn set_conversion<J>(
+    self,
+    from_js: impl Fn(J) -> Result<T, J> + 'static,
+    to_js: impl Fn(&T) -> J + 'static,
+  ) -> JsProp<T, JsPropFinalized<T>, A>
+  where
+    J: JsGeneric,
+  {
+    JsProp::<T, JsPropFinalized<T>, A> {
+      name: self.name,
+      on_change: self.on_change,
+      conversion: JsPropFinalized {
+        from_js: Box::new(move |value| {
+          from_js(value.clone().dyn_into()?).map_err(move |_| value)
+        }),
+        to_js: Box::new(move |value| to_js(value).into()),
+      },
+      attr: self.attr,
+      attr_name: self.attr_name,
+      attr_static: self.attr_static,
+      attr_transform: self.attr_transform,
+      phantom: PhantomData,
+    }
+  }
+}
+
+impl<T, C> JsProp<T, C> {
+  pub fn with_attr(self) -> JsProp<T, C, JsPropAttributePending> {
+    JsProp {
+      name: self.name,
+      on_change: self.on_change,
+      conversion: self.conversion,
+      attr: true,
+      attr_name: self.attr_name,
+      attr_static: self.attr_static,
+      attr_transform: None,
       phantom: PhantomData,
     }
   }
 
-  pub fn with_attr(self) -> Self
-  where
-    T: JsAttributePropType,
-  {
-    self.with_attr_transform(T::attr_transform())
+  pub fn with_static_attr(self) -> JsProp<T, C, JsPropAttributePending> {
+    let mut result = self.with_attr();
+    result.attr_static = true;
+    result
   }
+}
 
-  pub fn with_attr_transform(
-    mut self,
-    transform: Function<fn(JsString) -> T::JsType>,
-  ) -> Self {
-    self.attr_transform = Some(transform);
-    self
-  }
-
-  pub fn with_attr_name(mut self, name: impl Into<JsString>) -> Self {
+impl<T, C> JsProp<T, C, JsPropAttributePending> {
+  pub fn set_attr_name(mut self, name: impl Into<JsString>) -> Self {
     self.attr_name = name.into();
     self
   }
 
-  pub fn with_attr_static(mut self) -> Self {
-    self.attr_static = true;
-    self
+  pub fn set_attr_transform(
+    self,
+    transform: Function<fn(JsString) -> JsValue>,
+  ) -> JsProp<T, C, JsPropAttributeFinalized> {
+    JsProp::<T, C, JsPropAttributeFinalized> {
+      name: self.name,
+      on_change: self.on_change,
+      conversion: self.conversion,
+      attr: self.attr,
+      attr_name: self.attr_name,
+      attr_static: self.attr_static,
+      attr_transform: Some(transform),
+      phantom: PhantomData,
+    }
   }
 }
 
-impl<T> Debug for PropJsOpts<T>
+impl<T> From<JsProp<T>>
+  for JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>
 where
   T: JsPropType,
 {
+  fn from(value: JsProp<T>) -> Self {
+    let value = value.set_conversion(T::from_js, T::to_js);
+
+    Self {
+      name: value.name,
+      on_change: value.on_change,
+      conversion: value.conversion,
+      attr: value.attr,
+      attr_name: value.attr_name,
+      attr_static: value.attr_static,
+      attr_transform: value.attr_transform,
+      phantom: PhantomData,
+    }
+  }
+}
+
+impl<T> From<JsProp<T, (), JsPropAttributeFinalized>>
+  for JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>
+where
+  T: JsPropType,
+{
+  fn from(value: JsProp<T, (), JsPropAttributeFinalized>) -> Self {
+    value.set_conversion(T::from_js, T::to_js)
+  }
+}
+
+impl<T> From<JsProp<T, (), JsPropAttributePending>>
+  for JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>
+where
+  T: AttributeJsPropType,
+{
+  fn from(value: JsProp<T, (), JsPropAttributePending>) -> Self {
+    value
+      .set_conversion(T::from_js, T::to_js)
+      .set_attr_transform(T::attr_transform().dyn_into().unwrap_throw())
+  }
+}
+
+impl<T> From<JsProp<T, JsPropFinalized<T>, ()>>
+  for JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>
+{
+  fn from(value: JsProp<T, JsPropFinalized<T>, ()>) -> Self {
+    Self {
+      name: value.name,
+      on_change: value.on_change,
+      conversion: value.conversion,
+      attr: value.attr,
+      attr_name: value.attr_name,
+      attr_static: value.attr_static,
+      attr_transform: value.attr_transform,
+      phantom: PhantomData,
+    }
+  }
+}
+
+impl<T> From<JsProp<T, JsPropFinalized<T>, JsPropAttributePending>>
+  for JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>
+where
+  T: AttributeJsPropType,
+{
+  fn from(
+    value: JsProp<T, JsPropFinalized<T>, JsPropAttributePending>,
+  ) -> Self {
+    value.set_attr_transform(T::attr_transform().dyn_into().unwrap_throw())
+  }
+}
+
+impl<T, M, A> Debug for JsProp<T, M, A> {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    f.debug_struct("PropJsOpts")
+    f.debug_struct("JsPropOpts")
       .field("name", &self.name)
+      .field("on_change", &self.on_change)
+      .field("attr", &self.attr)
       .field("attr_name", &self.attr_name)
       .field("attr_static", &self.attr_static)
       .field("attr_transform", &self.attr_transform)
-      .field("on_change", &self.on_change)
-      .field("phantom", &self.phantom)
       .finish()
   }
 }
 
-impl<T> From<Prop<T>> for _WasmJsProp
-where
-  T: JsPropType + 'static,
-{
-  fn from(value: Prop<T>) -> Self {
-    Self(Box::new(value))
-  }
-}
-
-pub struct Prop<T>
-where
-  T: JsPropType,
-{
+pub struct Prop<T> {
   signal: RefSignal<T>,
-  js: Signal<Option<PropJsOpts<T>>>,
-  js_setter: SignalSetter<Option<PropJsOpts<T>>>,
+  js_opts:
+    Option<Signal<JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>>>,
+  js_opts_setter: Option<
+    SignalSetter<JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>>,
+  >,
 }
 
 impl<T> Prop<T>
 where
-  T: JsPropType + 'static,
+  T: 'static,
 {
-  pub fn define(value: T) -> Self {
-    let (js, js_setter) = use_signal(None);
-
+  pub fn new(value: T) -> Self {
     Self {
       signal: use_ref(value),
-      js,
-      js_setter,
+      js_opts: None,
+      js_opts_setter: None,
     }
   }
 
-  pub fn with_js(
-    self,
-    name: impl Into<JsString>,
-    mut opts: PropJsOpts<T>,
-  ) -> Self
-  where
-    T: JsPropType,
-  {
-    opts.name = name.into();
+  pub fn with_js_prop(
+    mut self,
+    opts: impl Into<JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>>,
+  ) -> Self {
+    let opts = opts.into();
+    let (js_opts, js_opts_setter) = use_signal(opts.into());
+
+    self.js_opts = Some(js_opts);
+    self.js_opts_setter = Some(js_opts_setter);
 
     use_effect(move || {
-      self.js.get().as_ref().and_then(|js| {
-        js.on_change.as_ref().map(|on_change| {
-          on_change
-            .call(
-              &JsValue::UNDEFINED,
-              (&self.get_js().dyn_into().expect_throw("type mismatch"),),
-            )
-            .expect_throw("on_change error");
-        })
+      js_opts.get().on_change.as_ref().map(|on_change| {
+        on_change
+          .call(
+            &JsValue::UNDEFINED,
+            (&(js_opts.get().conversion.to_js)(&self.get()),),
+          )
+          .expect_throw("on_change error");
       });
     });
 
-    self.js_setter.force_set(Some(opts));
     self
   }
 
@@ -320,7 +427,7 @@ where
 
 impl<T> SignalLike for Prop<T>
 where
-  T: JsPropType + 'static,
+  T: 'static,
 {
   type Target = <RefSignal<T> as SignalLike>::Target;
 
@@ -331,96 +438,47 @@ where
 
 impl<T> Debug for Prop<T>
 where
-  T: JsPropType,
+  T: 'static,
 {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     f.debug_struct("Prop")
       .field("signal", &self.signal)
-      .field("js", &self.js.get())
+      .field("js", &self.js_opts.as_ref().map(|js_opts| js_opts.get()))
       .finish()
   }
 }
 
-impl<T> Clone for Prop<T>
-where
-  T: JsPropType,
-{
+impl<T> Clone for Prop<T> {
   fn clone(&self) -> Self {
     Self {
       signal: self.signal.clone(),
-      js: self.js.clone(),
-      js_setter: self.js_setter.clone(),
+      js_opts: self.js_opts.clone(),
+      js_opts_setter: self.js_opts_setter.clone(),
     }
   }
 }
 
-impl<T> Copy for Prop<T> where T: JsPropType {}
-
-trait JsProp {
-  fn get_js(&self) -> JsValue;
-  fn set_js(&self, value: JsValue) -> Option<()>;
-  fn on_change(&self, f: Function<fn(JsValue) -> Undefined>);
-}
-
-impl<T> JsProp for Prop<T>
-where
-  T: JsPropType + 'static,
-{
-  fn get_js(&self) -> JsValue {
-    self.signal.get().to_js().into()
-  }
-
-  fn set_js(&self, value: JsValue) -> Option<()> {
-    value
-      .dyn_into::<T::JsType>()
-      .ok()
-      .and_then(|value| T::from_js(value))
-      .map(|value| self.signal.set(value))
-  }
-
-  fn on_change(&self, f: Function<fn(JsValue) -> Undefined>) {
-    self.js_setter.update_mut(|js| {
-      js.as_mut().map(|js| {
-        js.on_change = Some(f.dyn_into().expect_throw("type mismatch"))
-      });
-    });
-  }
-}
-
-#[doc(hidden)]
-#[wasm_bindgen]
-pub struct _WasmJsProp(Box<dyn JsProp>);
-
-#[wasm_bindgen]
-impl _WasmJsProp {
-  pub fn get_js(&self) -> JsValue {
-    self.0.get_js()
-  }
-
-  pub fn set_js(&self, value: JsValue) {
-    self.0.set_js(value).expect_throw("type mismatch")
-  }
-
-  pub fn on_change(&self, f: Function<fn(JsValue) -> Undefined>) {
-    self.0.on_change(f);
-  }
-}
+impl<T> Copy for Prop<T> {}
 
 #[wasm_bindgen(start)]
 pub fn start() {
   #[derive(Debug)]
   struct Counter {
     greeting: Prop<String>,
-    count: Prop<i32>,
+    count: Prop<(i32, i32)>,
   }
 
   impl Default for Counter {
     fn default() -> Self {
       Self {
-        greeting: Prop::define("Hello".into())
-          .with_js("greeting", PropJsOpts::define().with_attr()),
-        count: Prop::define(0)
-          .with_js("count", PropJsOpts::define().with_attr()),
+        greeting: Prop::new("Hello".into())
+          .with_js_prop(JsProp::new("greeting")),
+        count: Prop::new((0, 0)).with_js_prop(
+          JsProp::new("count").set_conversion::<Number>(
+            |value| value.clone().as_f64().map(|x| (x as i32, 0)).ok_or(value),
+            |value| (value.0 - value.1).into(),
+          ),
+        ),
       }
     }
   }
