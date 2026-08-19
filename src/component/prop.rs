@@ -3,8 +3,7 @@ use crate::{
   use_effect, use_ref, use_signal,
 };
 use js_sys::{
-  Boolean, Function, JsGeneric, JsNullable, JsString, Number, TypeError,
-  Undefined,
+  Boolean, Function, JsGeneric, JsNullable, JsString, Number, Undefined,
 };
 use std::{fmt::Debug, marker::PhantomData};
 use wasm_bindgen::{JsCast, JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
@@ -172,10 +171,7 @@ where
 }
 
 #[doc(hidden)]
-pub struct JsPropFinalized<T> {
-  from_js: Box<dyn Fn(JsValue) -> Result<T, JsValue>>,
-  to_js: Box<dyn Fn(&T) -> JsValue>,
-}
+pub struct JsPropFinalized;
 
 #[doc(hidden)]
 pub struct JsPropAttributePending;
@@ -187,6 +183,8 @@ pub struct JsProp<T, C = (), A = ()> {
   name: JsString,
   on_change: Option<Function<fn(JsValue) -> Undefined>>,
   conversion: C,
+  from_js: Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>,
+  to_js: Option<Box<dyn Fn(&T) -> JsValue>>,
   attr: bool,
   attr_name: JsString,
   attr_static: bool,
@@ -206,6 +204,8 @@ impl<T> JsProp<T> {
       name,
       on_change: None,
       conversion: (),
+      from_js: None,
+      to_js: None,
       phantom: PhantomData,
     }
   }
@@ -216,19 +216,18 @@ impl<T, C, A> JsProp<T, C, A> {
     self,
     from_js: impl Fn(J) -> Result<T, J> + 'static,
     to_js: impl Fn(&T) -> J + 'static,
-  ) -> JsProp<T, JsPropFinalized<T>, A>
+  ) -> JsProp<T, JsPropFinalized, A>
   where
     J: JsGeneric,
   {
-    JsProp::<T, JsPropFinalized<T>, A> {
+    JsProp::<T, JsPropFinalized, A> {
       name: self.name,
       on_change: self.on_change,
-      conversion: JsPropFinalized {
-        from_js: Box::new(move |value| {
-          from_js(value.clone().dyn_into()?).map_err(move |_| value)
-        }),
-        to_js: Box::new(move |value| to_js(value).into()),
-      },
+      conversion: JsPropFinalized,
+      from_js: Some(Box::new(move |value| {
+        from_js(value.clone().dyn_into()?).map_err(move |_| value)
+      })),
+      to_js: Some(Box::new(move |value| to_js(value).into())),
       attr: self.attr,
       attr_name: self.attr_name,
       attr_static: self.attr_static,
@@ -244,6 +243,8 @@ impl<T, C> JsProp<T, C> {
       name: self.name,
       on_change: self.on_change,
       conversion: self.conversion,
+      from_js: self.from_js,
+      to_js: self.to_js,
       attr: true,
       attr_name: self.attr_name,
       attr_static: self.attr_static,
@@ -273,6 +274,8 @@ impl<T, C> JsProp<T, C, JsPropAttributePending> {
       name: self.name,
       on_change: self.on_change,
       conversion: self.conversion,
+      from_js: self.from_js,
+      to_js: self.to_js,
       attr: self.attr,
       attr_name: self.attr_name,
       attr_static: self.attr_static,
@@ -282,8 +285,7 @@ impl<T, C> JsProp<T, C, JsPropAttributePending> {
   }
 }
 
-impl<T> From<JsProp<T>>
-  for JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>
+impl<T> From<JsProp<T>> for JsProp<T, JsPropFinalized, JsPropAttributeFinalized>
 where
   T: JsPropType,
 {
@@ -294,6 +296,8 @@ where
       name: value.name,
       on_change: value.on_change,
       conversion: value.conversion,
+      from_js: value.from_js,
+      to_js: value.to_js,
       attr: value.attr,
       attr_name: value.attr_name,
       attr_static: value.attr_static,
@@ -304,7 +308,7 @@ where
 }
 
 impl<T> From<JsProp<T, (), JsPropAttributeFinalized>>
-  for JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>
+  for JsProp<T, JsPropFinalized, JsPropAttributeFinalized>
 where
   T: JsPropType,
 {
@@ -314,7 +318,7 @@ where
 }
 
 impl<T> From<JsProp<T, (), JsPropAttributePending>>
-  for JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>
+  for JsProp<T, JsPropFinalized, JsPropAttributeFinalized>
 where
   T: AttributeJsPropType,
 {
@@ -325,14 +329,16 @@ where
   }
 }
 
-impl<T> From<JsProp<T, JsPropFinalized<T>, ()>>
-  for JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>
+impl<T> From<JsProp<T, JsPropFinalized, ()>>
+  for JsProp<T, JsPropFinalized, JsPropAttributeFinalized>
 {
-  fn from(value: JsProp<T, JsPropFinalized<T>, ()>) -> Self {
+  fn from(value: JsProp<T, JsPropFinalized, ()>) -> Self {
     Self {
       name: value.name,
       on_change: value.on_change,
       conversion: value.conversion,
+      from_js: value.from_js,
+      to_js: value.to_js,
       attr: value.attr,
       attr_name: value.attr_name,
       attr_static: value.attr_static,
@@ -342,14 +348,12 @@ impl<T> From<JsProp<T, JsPropFinalized<T>, ()>>
   }
 }
 
-impl<T> From<JsProp<T, JsPropFinalized<T>, JsPropAttributePending>>
-  for JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>
+impl<T> From<JsProp<T, JsPropFinalized, JsPropAttributePending>>
+  for JsProp<T, JsPropFinalized, JsPropAttributeFinalized>
 where
   T: AttributeJsPropType,
 {
-  fn from(
-    value: JsProp<T, JsPropFinalized<T>, JsPropAttributePending>,
-  ) -> Self {
+  fn from(value: JsProp<T, JsPropFinalized, JsPropAttributePending>) -> Self {
     value.set_attr_transform(T::attr_transform().dyn_into().unwrap_throw())
   }
 }
@@ -369,11 +373,9 @@ impl<T, M, A> Debug for JsProp<T, M, A> {
 
 pub struct Prop<T> {
   signal: RefSignal<T>,
-  js_opts:
-    Option<Signal<JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>>>,
-  js_opts_setter: Option<
-    SignalSetter<JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>>,
-  >,
+  js_opts: Option<Signal<JsProp<T, JsPropFinalized, JsPropAttributeFinalized>>>,
+  js_opts_setter:
+    Option<SignalSetter<JsProp<T, JsPropFinalized, JsPropAttributeFinalized>>>,
 }
 
 impl<T> Prop<T>
@@ -390,7 +392,7 @@ where
 
   pub fn with_js_prop(
     mut self,
-    opts: impl Into<JsProp<T, JsPropFinalized<T>, JsPropAttributeFinalized>>,
+    opts: impl Into<JsProp<T, JsPropFinalized, JsPropAttributeFinalized>>,
   ) -> Self {
     let opts = opts.into();
     let (js_opts, js_opts_setter) = use_signal(opts.into());
@@ -403,7 +405,7 @@ where
         on_change
           .call(
             &JsValue::UNDEFINED,
-            (&(js_opts.get().conversion.to_js)(&self.get()),),
+            (&(js_opts.get().to_js.as_ref().unwrap_throw())(&self.get()),),
           )
           .expect_throw("on_change error");
       });
