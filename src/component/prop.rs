@@ -179,20 +179,19 @@ pub struct JsPropAttributePending;
 #[doc(hidden)]
 pub struct JsPropAttributeFinalized;
 
-pub struct JsProp<T, C = (), A = ()> {
+pub struct JsProp<T, C = JsPropFinalized, A = JsPropAttributeFinalized> {
   name: JsString,
   on_change: Option<Function<fn(JsValue) -> Undefined>>,
-  conversion: C,
   from_js: Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>,
   to_js: Option<Box<dyn Fn(&T) -> JsValue>>,
   attr: bool,
   attr_name: JsString,
   attr_static: bool,
   attr_transform: Option<Function<fn(JsString) -> JsValue>>,
-  phantom: PhantomData<(T, A)>,
+  phantom: PhantomData<(T, C, A)>,
 }
 
-impl<T> JsProp<T> {
+impl<T> JsProp<T, (), ()> {
   pub fn new(name: impl Into<JsString>) -> Self {
     let name = name.into();
 
@@ -203,7 +202,6 @@ impl<T> JsProp<T> {
       attr_transform: None,
       name,
       on_change: None,
-      conversion: (),
       from_js: None,
       to_js: None,
       phantom: PhantomData,
@@ -223,7 +221,6 @@ impl<T, C, A> JsProp<T, C, A> {
     JsProp::<T, JsPropFinalized, A> {
       name: self.name,
       on_change: self.on_change,
-      conversion: JsPropFinalized,
       from_js: Some(Box::new(move |value| {
         from_js(value.clone().dyn_into()?).map_err(move |_| value)
       })),
@@ -237,12 +234,11 @@ impl<T, C, A> JsProp<T, C, A> {
   }
 }
 
-impl<T, C> JsProp<T, C> {
+impl<T, C> JsProp<T, C, ()> {
   pub fn with_attr(self) -> JsProp<T, C, JsPropAttributePending> {
     JsProp {
       name: self.name,
       on_change: self.on_change,
-      conversion: self.conversion,
       from_js: self.from_js,
       to_js: self.to_js,
       attr: true,
@@ -269,11 +265,10 @@ impl<T, C> JsProp<T, C, JsPropAttributePending> {
   pub fn set_attr_transform(
     self,
     transform: Function<fn(JsString) -> JsValue>,
-  ) -> JsProp<T, C, JsPropAttributeFinalized> {
-    JsProp::<T, C, JsPropAttributeFinalized> {
+  ) -> JsProp<T, C> {
+    JsProp::<T, C> {
       name: self.name,
       on_change: self.on_change,
-      conversion: self.conversion,
       from_js: self.from_js,
       to_js: self.to_js,
       attr: self.attr,
@@ -285,17 +280,16 @@ impl<T, C> JsProp<T, C, JsPropAttributePending> {
   }
 }
 
-impl<T> From<JsProp<T>> for JsProp<T, JsPropFinalized, JsPropAttributeFinalized>
+impl<T> From<JsProp<T, (), ()>> for JsProp<T>
 where
   T: JsPropType,
 {
-  fn from(value: JsProp<T>) -> Self {
+  fn from(value: JsProp<T, (), ()>) -> Self {
     let value = value.set_conversion(T::from_js, T::to_js);
 
     Self {
       name: value.name,
       on_change: value.on_change,
-      conversion: value.conversion,
       from_js: value.from_js,
       to_js: value.to_js,
       attr: value.attr,
@@ -307,18 +301,16 @@ where
   }
 }
 
-impl<T> From<JsProp<T, (), JsPropAttributeFinalized>>
-  for JsProp<T, JsPropFinalized, JsPropAttributeFinalized>
+impl<T> From<JsProp<T, ()>> for JsProp<T>
 where
   T: JsPropType,
 {
-  fn from(value: JsProp<T, (), JsPropAttributeFinalized>) -> Self {
+  fn from(value: JsProp<T, ()>) -> Self {
     value.set_conversion(T::from_js, T::to_js)
   }
 }
 
-impl<T> From<JsProp<T, (), JsPropAttributePending>>
-  for JsProp<T, JsPropFinalized, JsPropAttributeFinalized>
+impl<T> From<JsProp<T, (), JsPropAttributePending>> for JsProp<T>
 where
   T: AttributeJsPropType,
 {
@@ -329,14 +321,11 @@ where
   }
 }
 
-impl<T> From<JsProp<T, JsPropFinalized, ()>>
-  for JsProp<T, JsPropFinalized, JsPropAttributeFinalized>
-{
+impl<T> From<JsProp<T, JsPropFinalized, ()>> for JsProp<T> {
   fn from(value: JsProp<T, JsPropFinalized, ()>) -> Self {
     Self {
       name: value.name,
       on_change: value.on_change,
-      conversion: value.conversion,
       from_js: value.from_js,
       to_js: value.to_js,
       attr: value.attr,
@@ -348,8 +337,7 @@ impl<T> From<JsProp<T, JsPropFinalized, ()>>
   }
 }
 
-impl<T> From<JsProp<T, JsPropFinalized, JsPropAttributePending>>
-  for JsProp<T, JsPropFinalized, JsPropAttributeFinalized>
+impl<T> From<JsProp<T, JsPropFinalized, JsPropAttributePending>> for JsProp<T>
 where
   T: AttributeJsPropType,
 {
@@ -373,9 +361,8 @@ impl<T, M, A> Debug for JsProp<T, M, A> {
 
 pub struct Prop<T> {
   signal: RefSignal<T>,
-  js_opts: Option<Signal<JsProp<T, JsPropFinalized, JsPropAttributeFinalized>>>,
-  js_opts_setter:
-    Option<SignalSetter<JsProp<T, JsPropFinalized, JsPropAttributeFinalized>>>,
+  js_opts: Option<Signal<JsProp<T>>>,
+  js_opts_setter: Option<SignalSetter<JsProp<T>>>,
 }
 
 impl<T> Prop<T>
@@ -390,10 +377,7 @@ where
     }
   }
 
-  pub fn with_js_prop(
-    mut self,
-    opts: impl Into<JsProp<T, JsPropFinalized, JsPropAttributeFinalized>>,
-  ) -> Self {
+  pub fn with_js_prop(mut self, opts: impl Into<JsProp<T>>) -> Self {
     let opts = opts.into();
     let (js_opts, js_opts_setter) = use_signal(opts.into());
 
