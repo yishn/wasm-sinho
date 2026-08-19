@@ -170,12 +170,7 @@ where
     });
 
     SignalRef::GenRef(self.inner.read().map(|r| {
-      Ref::map(r, |inner| {
-        inner
-          .value
-          .downcast_ref::<T>()
-          .expect_throw("type mismatch")
-      })
+      Ref::map(r, |inner| inner.value.downcast_ref::<T>().unwrap_throw())
     }))
   }
 }
@@ -253,7 +248,7 @@ where
       .write()
       .value
       .downcast_mut::<T>()
-      .expect_throw("type mismatch"));
+      .unwrap_throw());
 
     self.queue(None::<fn()>);
   }
@@ -265,7 +260,7 @@ where
       .write()
       .value
       .downcast_mut::<T>()
-      .expect_throw("type mismatch"));
+      .unwrap_throw());
 
     self.set(value);
   }
@@ -299,7 +294,7 @@ where
   fn get(&self) -> SignalRef<Self::Target> {
     SignalRef::Owned(
       Box::new(self()),
-      Box::new(|x| x.downcast_ref::<T>().expect_throw("type mismatch")),
+      Box::new(|x| x.downcast_ref::<T>().unwrap_throw()),
     )
   }
 }
@@ -342,26 +337,24 @@ where
   type Target = T;
 
   fn get(&self) -> SignalRef<Self::Target> {
-    let result = match &*self.0.get() {
-      RefSignalValue::Signal(signal_like) => Some(signal_like.get()),
-      RefSignalValue::Source(_) => None,
-    };
-
-    result.unwrap_or_else(|| {
-      // RefSignalValue::Source variant
-      SignalRef::GenRef(self.0.inner.read().map(|r| {
-        Ref::map(r, |inner| {
-          inner
-            .value
-            .downcast_ref::<RefSignalValue<T>>()
-            .and_then(|value| match value {
-              RefSignalValue::Source(value) => Some(value),
-              _ => None,
-            })
-            .expect_throw("type mismatch")
-        })
-      }))
-    })
+    match &*self.0.get() {
+      RefSignalValue::Signal(signal_like) => signal_like.get(),
+      RefSignalValue::Source(_) => {
+        SignalRef::GenRef(self.0.inner.read().map(|r| {
+          Ref::map(r, |inner| {
+            inner
+              .value
+              .downcast_ref::<RefSignalValue<T>>()
+              .map(|value| match value {
+                // RefSignalValue::Source variant
+                RefSignalValue::Source(value) => value,
+                _ => unreachable!(),
+              })
+              .unwrap_throw()
+          })
+        }))
+      }
+    }
   }
 }
 
