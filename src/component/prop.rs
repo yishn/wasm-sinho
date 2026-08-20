@@ -17,7 +17,7 @@ pub trait JsPropType: Sized + 'static {
   fn to_js(&self) -> Self::JsType;
 }
 
-pub trait AttributeJsType: JsCast + JsGeneric {
+pub trait JsPropAttributeType: JsCast + JsGeneric {
   fn attr_transform() -> Function<fn(JsString) -> Self>;
 }
 
@@ -63,7 +63,7 @@ macro_rules! impl_for_js_cast {
         }
       }
 
-      impl AttributeJsType for $T {
+      impl JsPropAttributeType for $T {
         fn attr_transform() -> Function<fn(JsString) -> Self> {
           $F.with(|x| x.clone()).dyn_into().expect_throw("type mismatch")
         }
@@ -144,9 +144,9 @@ where
   }
 }
 
-impl<T> AttributeJsType for JsNullable<T>
+impl<T> JsPropAttributeType for JsNullable<T>
 where
-  T: AttributeJsType,
+  T: JsPropAttributeType,
 {
   fn attr_transform() -> Function<fn(JsString) -> Self> {
     T::attr_transform().dyn_into().expect_throw("type mismatch")
@@ -154,7 +154,7 @@ where
 }
 
 pub struct JsProp<T, J = ()> {
-  name: JsString,
+  name: Option<JsString>,
   from_js: Box<dyn Fn(JsValue) -> Result<T, JsValue>>,
   to_js: Box<dyn Fn(&T) -> JsValue>,
   on_change: Option<Function<fn(JsValue) -> Undefined>>,
@@ -162,12 +162,12 @@ pub struct JsProp<T, J = ()> {
   phantom: PhantomData<(T, J)>,
 }
 
-impl<T> JsProp<T, T::JsType>
+impl<T> Default for JsProp<T, T::JsType>
 where
   T: JsPropType,
 {
-  pub fn new(name: impl Into<JsString>) -> Self {
-    Self::with_conversion(name, T::from_js, T::to_js)
+  fn default() -> Self {
+    Self::new(T::from_js, T::to_js)
   }
 }
 
@@ -175,15 +175,14 @@ impl<T, J> JsProp<T, J>
 where
   J: JsGeneric,
 {
-  pub fn with_conversion(
-    name: impl Into<JsString>,
+  pub fn new(
     from_js: impl Fn(J) -> Result<T, J> + 'static,
     to_js: impl Fn(&T) -> J + 'static,
   ) -> Self {
     Self {
-      name: name.into(),
+      name: None,
       from_js: Box::new(move |value| {
-        from_js(value.clone().dyn_into()?).map_err(|err| err.into())
+        from_js(value.dyn_into()?).map_err(|err| err.into())
       }),
       to_js: Box::new(move |value| to_js(value).into()),
       on_change: None,
@@ -194,17 +193,18 @@ where
 
   pub fn attr(mut self, mut attr: JsPropAttribute<T, J>) -> Self {
     if attr.name.is_none() {
-      attr.name = Some(camel_case_to_kebab_case(&self.name));
+      attr.name = self.name.as_ref().map(camel_case_to_kebab_case);
     }
 
     self.attr = Some(attr);
     self
   }
 
-  pub fn static_attr(mut self, mut attr: JsPropAttribute<T, J>) -> Self {
-    attr.static_ = true;
-    self.attr = Some(attr);
-    self
+  pub fn default_attr(self) -> Self
+  where
+    J: JsPropAttributeType,
+  {
+    self.attr(JsPropAttribute::default())
   }
 }
 
@@ -221,13 +221,13 @@ impl<T, J> Debug for JsProp<T, J> {
 pub struct JsPropAttribute<T, J = ()> {
   transform: Function<fn(JsString) -> JsValue>,
   name: Option<JsString>,
-  static_: bool,
+  unobserved: bool,
   phantom: PhantomData<(T, J)>,
 }
 
 impl<T, J> Default for JsPropAttribute<T, J>
 where
-  J: AttributeJsType,
+  J: JsPropAttributeType,
 {
   fn default() -> Self {
     Self::new(J::attr_transform())
@@ -241,7 +241,7 @@ where
   pub fn new(f: Function<fn(JsString) -> J>) -> Self {
     Self {
       name: None,
-      static_: false,
+      unobserved: false,
       transform: f.dyn_into().unwrap_throw(),
       phantom: PhantomData,
     }
@@ -251,6 +251,11 @@ where
     self.name = Some(name.into());
     self
   }
+
+  pub fn unobserved(mut self) -> Self {
+    self.unobserved = true;
+    self
+  }
 }
 
 impl<T, J> Debug for JsPropAttribute<T, J> {
@@ -258,34 +263,8 @@ impl<T, J> Debug for JsPropAttribute<T, J> {
     f.debug_struct("JsPropAttribute")
       .field("transform", &self.transform)
       .field("name", &self.name)
-      .field("static_", &self.static_)
+      .field("unobserved", &self.unobserved)
       .finish()
-  }
-}
-
-struct Finalized<T>(T);
-
-impl<T, J> From<JsProp<T, J>> for Finalized<JsProp<T>> {
-  fn from(value: JsProp<T, J>) -> Self {
-    Finalized(JsProp {
-      name: value.name,
-      from_js: value.from_js,
-      to_js: value.to_js,
-      on_change: value.on_change,
-      attr: value.attr.map(|attr| Finalized::from(attr).0),
-      phantom: PhantomData,
-    })
-  }
-}
-
-impl<T, J> From<JsPropAttribute<T, J>> for Finalized<JsPropAttribute<T>> {
-  fn from(value: JsPropAttribute<T, J>) -> Self {
-    Finalized(JsPropAttribute {
-      name: value.name,
-      static_: value.static_,
-      transform: value.transform,
-      phantom: PhantomData,
-    })
   }
 }
 
@@ -308,9 +287,24 @@ where
   }
 
   #[allow(private_bounds)]
-  pub fn with_js_prop(mut self, opts: impl Into<Finalized<JsProp<T>>>) -> Self {
-    let opts = opts.into().0;
-    let (js_opts, js_opts_setter) = use_signal(opts);
+  pub fn js_prop<J>(
+    mut self,
+    name: impl Into<JsString>,
+    opts: JsProp<T, J>,
+  ) -> Self {
+    let (js_opts, js_opts_setter) = use_signal(JsProp::<T> {
+      name: Some(name.into()),
+      from_js: opts.from_js,
+      to_js: opts.to_js,
+      on_change: opts.on_change,
+      attr: opts.attr.map(|attr| JsPropAttribute {
+        transform: attr.transform,
+        name: attr.name,
+        unobserved: attr.unobserved,
+        phantom: PhantomData,
+      }),
+      phantom: PhantomData,
+    });
 
     self.js_opts = Some(js_opts);
     self.js_opts_setter = Some(js_opts_setter);
@@ -324,6 +318,21 @@ where
     });
 
     self
+  }
+
+  pub fn default_js_prop(self, name: impl Into<JsString>) -> Self
+  where
+    T: JsPropType,
+  {
+    self.js_prop(name, JsProp::default())
+  }
+
+  pub fn default_js_prop_and_attr(self, name: impl Into<JsString>) -> Self
+  where
+    T: JsPropType,
+    T::JsType: JsPropAttributeType,
+  {
+    self.js_prop(name, JsProp::default().default_attr())
   }
 
   pub fn get(&self) -> SignalRef<T> {
@@ -375,7 +384,7 @@ impl<T> Clone for Prop<T> {
 impl<T> Copy for Prop<T> {}
 
 #[wasm_bindgen(start)]
-pub fn start() {
+fn start() {
   #[derive(Debug)]
   struct Counter {
     greeting: Prop<String>,
@@ -386,16 +395,14 @@ pub fn start() {
     fn default() -> Self {
       Self {
         greeting: Prop::new("Hello".into())
-          .with_js_prop(JsProp::new("greeting").attr(Default::default())),
-        count: Prop::new((0, 0)).with_js_prop(
-          JsProp::with_conversion(
-            "count",
-            |value: Number| {
-              value.clone().as_f64().map(|x| (x as i32, 0)).ok_or(value)
-            },
+          .default_js_prop_and_attr("greeting"),
+        count: Prop::new((0, 0)).js_prop(
+          "count",
+          JsProp::<_, Number>::new(
+            |value| value.clone().as_f64().map(|x| (x as i32, 0)).ok_or(value),
             |value| (value.0 - value.1).into(),
           )
-          .attr(JsPropAttribute::new(Number::attr_transform())),
+          .default_attr(),
         ),
       }
     }
