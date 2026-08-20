@@ -225,12 +225,12 @@ pub struct JsPropAttribute<T, J = ()> {
   phantom: PhantomData<(T, J)>,
 }
 
-impl<T, J> JsPropAttribute<T, J>
+impl<T, J> Default for JsPropAttribute<T, J>
 where
   J: AttributeJsType,
 {
-  pub fn new() -> Self {
-    Self::with_transform(J::attr_transform())
+  fn default() -> Self {
+    Self::new(J::attr_transform())
   }
 }
 
@@ -238,7 +238,7 @@ impl<T, J> JsPropAttribute<T, J>
 where
   J: JsGeneric,
 {
-  pub fn with_transform(f: Function<fn(JsString) -> J>) -> Self {
+  pub fn new(f: Function<fn(JsString) -> J>) -> Self {
     Self {
       name: None,
       static_: false,
@@ -386,7 +386,7 @@ pub fn start() {
     fn default() -> Self {
       Self {
         greeting: Prop::new("Hello".into())
-          .with_js_prop(JsProp::new("greeting").attr(JsPropAttribute::new())),
+          .with_js_prop(JsProp::new("greeting").attr(Default::default())),
         count: Prop::new((0, 0)).with_js_prop(
           JsProp::with_conversion(
             "count",
@@ -395,7 +395,7 @@ pub fn start() {
             },
             |value| (value.0 - value.1).into(),
           )
-          .attr(JsPropAttribute::with_transform(Number::attr_transform())),
+          .attr(JsPropAttribute::new(Number::attr_transform())),
         ),
       }
     }
