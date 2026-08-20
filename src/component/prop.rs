@@ -3,7 +3,7 @@ use crate::{
   use_effect, use_ref, use_signal,
 };
 use js_sys::{
-  Boolean, Function, JsGeneric, JsNullable, JsString, Number, Undefined,
+  Boolean, Function, JsGeneric, JsNullable, JsString, Number, Object, Undefined,
 };
 use std::{fmt::Debug, marker::PhantomData};
 use wasm_bindgen::{JsCast, JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
@@ -17,8 +17,22 @@ pub trait JsPropType: Sized + 'static {
   fn to_js(&self) -> Self::JsType;
 }
 
+pub trait AttributeJsType: JsCast + JsGeneric {
+  fn attr_transform() -> Function<fn(JsString) -> Self>;
+}
+
 pub trait AttributeJsPropType: JsPropType {
   fn attr_transform() -> Function<fn(JsString) -> Self::JsType>;
+}
+
+impl<T> AttributeJsPropType for T
+where
+  T: JsPropType,
+  T::JsType: AttributeJsType,
+{
+  fn attr_transform() -> Function<fn(JsString) -> Self::JsType> {
+    Self::JsType::attr_transform()
+  }
 }
 
 impl JsPropType for JsValue {
@@ -63,7 +77,7 @@ macro_rules! impl_for_js_cast {
         }
       }
 
-      impl AttributeJsPropType for $T {
+      impl AttributeJsType for $T {
         fn attr_transform() -> Function<fn(JsString) -> Self> {
           $F.with(|x| x.clone()).dyn_into().expect_throw("type mismatch")
         }
@@ -76,6 +90,7 @@ impl_for_js_cast! {
   JsString: STRING_ATTR_TRANSFORM,
   Boolean: BOOLEAN_ATTR_TRANSFORM,
   Number: NUMBER_ATTR_TRANSFORM,
+  Object: JSON_ATTR_TRANSFORM,
 }
 
 impl JsPropType for String {
@@ -87,12 +102,6 @@ impl JsPropType for String {
 
   fn to_js(&self) -> Self::JsType {
     self.clone().into()
-  }
-}
-
-impl AttributeJsPropType for String {
-  fn attr_transform() -> Function<fn(JsString) -> Self::JsType> {
-    STRING_ATTR_TRANSFORM.with(|x| x.clone())
   }
 }
 
@@ -108,12 +117,6 @@ impl JsPropType for bool {
   }
 }
 
-impl AttributeJsPropType for bool {
-  fn attr_transform() -> Function<fn(JsString) -> Boolean> {
-    BOOLEAN_ATTR_TRANSFORM.with(|x| x.clone())
-  }
-}
-
 macro_rules! impl_for_numbers {
   ($($T:ident $(,)?)*) => {
     $(
@@ -126,12 +129,6 @@ macro_rules! impl_for_numbers {
 
         fn to_js(&self) -> Number {
           (*self).into()
-        }
-      }
-
-      impl AttributeJsPropType for $T {
-        fn attr_transform() -> Function<fn(JsString) -> Number> {
-          NUMBER_ATTR_TRANSFORM.with(|x| x.clone())
         }
       }
     )*
@@ -161,11 +158,11 @@ where
   }
 }
 
-impl<T> AttributeJsPropType for Option<T>
+impl<T> AttributeJsType for JsNullable<T>
 where
-  T: AttributeJsPropType,
+  T: AttributeJsType,
 {
-  fn attr_transform() -> Function<fn(JsString) -> JsNullable<T::JsType>> {
+  fn attr_transform() -> Function<fn(JsString) -> Self> {
     T::attr_transform().dyn_into().expect_throw("type mismatch")
   }
 }
