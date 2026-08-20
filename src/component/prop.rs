@@ -192,7 +192,11 @@ where
     }
   }
 
-  pub fn attr(mut self, attr: JsPropAttribute<T, J>) -> Self {
+  pub fn attr(mut self, mut attr: JsPropAttribute<T, J>) -> Self {
+    if attr.name.is_none() {
+      attr.name = Some(camel_case_to_kebab_case(&self.name));
+    }
+
     self.attr = Some(attr);
     self
   }
