@@ -17,10 +17,6 @@ pub trait JsPropType: Sized + 'static {
   fn to_js(&self) -> Self::JsType;
 }
 
-pub trait JsPropAttributeType: JsCast + JsGeneric {
-  fn attr_transform() -> Function<fn(JsString) -> Self>;
-}
-
 impl JsPropType for JsValue {
   type JsType = Self;
 
@@ -31,6 +27,10 @@ impl JsPropType for JsValue {
   fn to_js(&self) -> Self {
     self.clone()
   }
+}
+
+pub trait JsPropAttributeType: JsCast + JsGeneric {
+  fn attr_transform() -> Function<fn(JsString) -> Self>;
 }
 
 #[wasm_bindgen(module = "/src/component/prop.js")]
@@ -154,12 +154,12 @@ where
 }
 
 pub struct JsProp<T, J = ()> {
-  name: Option<JsString>,
+  pub(super) name: Option<JsString>,
   from_js: Box<dyn Fn(JsValue) -> Result<T, JsValue>>,
   to_js: Box<dyn Fn(&T) -> JsValue>,
   on_change: Option<Function<fn(JsValue) -> Undefined>>,
   attr: Option<JsPropAttribute<T, J>>,
-  phantom: PhantomData<(T, J)>,
+  phantom: PhantomData<J>,
 }
 
 impl<T> Default for JsProp<T, T::JsType>
@@ -187,6 +187,17 @@ where
       to_js: Box::new(move |value| to_js(value).into()),
       on_change: None,
       attr: None,
+      phantom: PhantomData,
+    }
+  }
+
+  pub(super) fn type_erased(self) -> JsProp<T> {
+    JsProp {
+      name: self.name,
+      from_js: self.from_js,
+      to_js: self.to_js,
+      on_change: self.on_change,
+      attr: self.attr.map(|attr| attr.type_erased()),
       phantom: PhantomData,
     }
   }
@@ -247,6 +258,15 @@ where
     }
   }
 
+  fn type_erased(self) -> JsPropAttribute<T> {
+    JsPropAttribute {
+      transform: self.transform,
+      name: self.name,
+      unobserved: self.unobserved,
+      phantom: PhantomData,
+    }
+  }
+
   pub fn name(mut self, name: impl Into<JsString>) -> Self {
     self.name = Some(name.into());
     self
@@ -271,18 +291,16 @@ impl<T, J> Debug for JsPropAttribute<T, J> {
 pub struct Prop<T> {
   signal: RefSignal<T>,
   js_opts: Option<Signal<JsProp<T>>>,
-  js_opts_setter: Option<SignalSetter<JsProp<T>>>,
 }
 
 impl<T> Prop<T>
 where
   T: 'static,
 {
-  pub fn new(value: T) -> Self {
+  pub fn new(default_value: T) -> Self {
     Self {
-      signal: use_ref(value),
+      signal: use_ref(default_value),
       js_opts: None,
-      js_opts_setter: None,
     }
   }
 
@@ -290,24 +308,15 @@ where
   pub fn js_prop<J>(
     mut self,
     name: impl Into<JsString>,
-    opts: JsProp<T, J>,
-  ) -> Self {
-    let (js_opts, js_opts_setter) = use_signal(JsProp::<T> {
-      name: Some(name.into()),
-      from_js: opts.from_js,
-      to_js: opts.to_js,
-      on_change: opts.on_change,
-      attr: opts.attr.map(|attr| JsPropAttribute {
-        transform: attr.transform,
-        name: attr.name,
-        unobserved: attr.unobserved,
-        phantom: PhantomData,
-      }),
-      phantom: PhantomData,
-    });
+    mut opts: JsProp<T, J>,
+  ) -> Self
+  where
+    J: JsGeneric,
+  {
+    opts.name = Some(name.into());
 
+    let (js_opts, _) = use_signal(opts.type_erased());
     self.js_opts = Some(js_opts);
-    self.js_opts_setter = Some(js_opts_setter);
 
     use_effect(move || {
       js_opts.get().on_change.as_ref().map(|on_change| {
@@ -376,7 +385,6 @@ impl<T> Clone for Prop<T> {
     Self {
       signal: self.signal.clone(),
       js_opts: self.js_opts.clone(),
-      js_opts_setter: self.js_opts_setter.clone(),
     }
   }
 }
