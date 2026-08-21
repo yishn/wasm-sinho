@@ -1,5 +1,5 @@
 use crate::{
-  signals::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
+  signals::{RefSignal, Signal, SignalLike, SignalRef},
   use_effect, use_ref, use_signal,
 };
 use js_sys::{
@@ -8,6 +8,21 @@ use js_sys::{
 use std::{fmt::Debug, marker::PhantomData};
 use wasm_bindgen::{JsCast, JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
 use web_sys::console;
+
+#[wasm_bindgen(module = "/src/component/prop.js")]
+extern "C" {
+  #[wasm_bindgen(thread_local_v2, js_name = "stringAttrTransform")]
+  static STRING_ATTR_TRANSFORM: Function<fn(JsString) -> JsString>;
+  #[wasm_bindgen(thread_local_v2, js_name = "numberAttrTransform")]
+  static NUMBER_ATTR_TRANSFORM: Function<fn(JsString) -> Number>;
+  #[wasm_bindgen(thread_local_v2, js_name = "booleanAttrTransform")]
+  static BOOLEAN_ATTR_TRANSFORM: Function<fn(JsString) -> Boolean>;
+  #[wasm_bindgen(thread_local_v2, js_name = "jsonAttrTransform")]
+  static JSON_ATTR_TRANSFORM: Function<fn(JsString) -> JsValue>;
+
+  #[wasm_bindgen(js_name = "camelCaseToKebabCase")]
+  fn camel_case_to_kebab_case(input: &JsString) -> JsString;
+}
 
 pub trait JsPropType: Sized + 'static {
   type JsType: JsCast + JsGeneric;
@@ -31,21 +46,6 @@ impl JsPropType for JsValue {
 
 pub trait JsPropAttributeType: JsCast + JsGeneric {
   fn attr_transform() -> Function<fn(JsString) -> Self>;
-}
-
-#[wasm_bindgen(module = "/src/component/prop.js")]
-extern "C" {
-  #[wasm_bindgen(thread_local_v2, js_name = "stringAttrTransform")]
-  static STRING_ATTR_TRANSFORM: Function<fn(JsString) -> JsString>;
-  #[wasm_bindgen(thread_local_v2, js_name = "numberAttrTransform")]
-  static NUMBER_ATTR_TRANSFORM: Function<fn(JsString) -> Number>;
-  #[wasm_bindgen(thread_local_v2, js_name = "booleanAttrTransform")]
-  static BOOLEAN_ATTR_TRANSFORM: Function<fn(JsString) -> Boolean>;
-  #[wasm_bindgen(thread_local_v2, js_name = "jsonAttrTransform")]
-  static JSON_ATTR_TRANSFORM: Function<fn(JsString) -> JsValue>;
-
-  #[wasm_bindgen(js_name = "camelCaseToKebabCase")]
-  fn camel_case_to_kebab_case(input: &JsString) -> JsString;
 }
 
 macro_rules! impl_for_js_cast {
