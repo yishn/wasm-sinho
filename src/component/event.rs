@@ -1,5 +1,5 @@
 use crate::{
-  signals::{RefSignal, Signal, SignalSetter},
+  signals::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
   use_ref, use_signal,
 };
 use js_sys::JsString;
@@ -153,7 +153,7 @@ where
 
 #[wasm_bindgen]
 #[derive(Debug, Clone)]
-pub struct RustEventDetail(Rc<dyn Any>);
+struct RustEventDetail(Rc<dyn Any>);
 
 impl RustEventDetail {
   pub fn new<T>(value: T) -> Self
@@ -248,15 +248,15 @@ impl<T> JsCast for RustEvent<T> {
 
 pub struct Event<E> {
   name: JsString,
-  signal: RefSignal<Option<E>>,
-  listener: Signal<Option<Box<dyn Fn(E)>>>,
+  evt: (Signal<Option<(E, bool)>>, SignalSetter<Option<(E, bool)>>),
+  listener: RefSignal<Option<Box<dyn Fn(&E)>>>,
 }
 
 impl<E> Debug for Event<E> {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     f.debug_struct("Event")
       .field("name", &self.name)
-      .field("signal", &self.signal)
+      .field("evt", &self.evt)
       .field("listener", &self.listener)
       .finish()
   }
@@ -267,17 +267,44 @@ where
   E: JsCast + AsRef<web_sys::Event> + 'static,
 {
   pub fn new(name: impl Into<JsString>) -> Self {
-    let (listener, _) = use_signal(None);
-
     Self {
       name: name.into(),
-      signal: use_ref(None),
-      listener,
+      evt: use_signal(None),
+      listener: use_ref(None),
     }
   }
 
   pub fn dispatch(&self, event: E) -> bool {
-    self.signal.set(Some(event));
-    true
+    self.evt.1.force_set(Some((event, true)));
+    self.evt.0.get().as_ref().unwrap_throw().1
+  }
+
+  pub fn set<F>(&self, f: F)
+  where
+    F: Fn(&E) + 'static,
+  {
+    self.listener.set(Some(Box::new(f)));
+  }
+
+  pub fn unset(&self) {
+    self.listener.set(None);
+  }
+
+  pub fn set_signal(
+    &self,
+    f: impl SignalLike<Target = Option<Box<dyn Fn(&E)>>> + 'static,
+  ) {
+    self.listener.set_signal(f);
+  }
+}
+
+impl<E> SignalLike for Event<E>
+where
+  E: 'static,
+{
+  type Target = Option<Box<dyn Fn(&E)>>;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    self.listener.get()
   }
 }
