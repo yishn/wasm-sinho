@@ -1,3 +1,4 @@
+use super::{CustomEvent, Event};
 use crate::{
   signals::{RefSignal, Signal, SignalLike, SignalRef},
   use_effect, use_ref, use_signal,
@@ -397,6 +398,7 @@ fn start() {
   struct Counter {
     greeting: Prop<String>,
     count: Prop<(i32, i32)>,
+    on_change: Event<CustomEvent<Number>>,
   }
 
   impl Default for Counter {
@@ -412,6 +414,7 @@ fn start() {
           )
           .default_attr(),
         ),
+        on_change: Event::new("change"),
       }
     }
   }

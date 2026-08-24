@@ -1,11 +1,10 @@
-use super::{JsProp, JsPropType};
 use crate::{
-  signals::{Signal, SignalSetter},
-  use_signal,
+  signals::{RefSignal, Signal, SignalSetter},
+  use_ref, use_signal,
 };
-use js_sys::{JsGeneric, JsString};
-use std::{marker::PhantomData, ops::Deref};
-use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
+use js_sys::JsString;
+use std::{any::Any, fmt::Debug, marker::PhantomData, ops::Deref, rc::Rc};
+use wasm_bindgen::{JsCast, JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
 
 #[wasm_bindgen(module = "/src/component/event.js")]
 extern "C" {
@@ -17,18 +16,33 @@ extern "C" {
     cancelable: bool,
     composed: bool,
   ) -> web_sys::CustomEvent;
+
+  #[wasm_bindgen(js_name = "RustEvent", extends = web_sys::CustomEvent)]
+  type _RustEvent;
+
+  #[wasm_bindgen(constructor)]
+  fn create_rust_event(
+    name: JsString,
+    detail: RustEventDetail,
+    bubbles: bool,
+    cancelable: bool,
+    composed: bool,
+  ) -> _RustEvent;
+
+  #[wasm_bindgen(method, js_name = "borrowDetail")]
+  fn borrow_detail(this: &_RustEvent, f: &mut dyn FnMut(&RustEventDetail));
 }
 
 #[derive(Debug, Clone)]
-pub struct EventOpts<E> {
-  detail: E,
+pub struct CustomEventOpts<T> {
+  detail: T,
   bubbles: bool,
   cancelable: bool,
   composed: bool,
 }
 
-impl<E> EventOpts<E> {
-  pub fn new(detail: E) -> Self {
+impl<T> CustomEventOpts<T> {
+  pub fn new(detail: T) -> Self {
     Self {
       detail,
       bubbles: false,
@@ -53,45 +67,21 @@ impl<E> EventOpts<E> {
   }
 }
 
-pub trait Event: Deref<Target = web_sys::Event> {
-  type Arg;
-
-  fn new(name: impl Into<JsString>, arg: Self::Arg) -> Self;
-}
-
-pub struct CustomEvent<E> {
+#[repr(transparent)]
+pub struct CustomEvent<T> {
   js: web_sys::CustomEvent,
-  phantom: PhantomData<E>,
+  phantom: PhantomData<T>,
 }
 
-impl<E> CustomEvent<E>
+impl<T> CustomEvent<T>
 where
-  E: JsPropType,
+  T: JsCast,
 {
-  pub fn detail(&self) -> Result<E, JsValue> {
-    E::from_js(self.js.detail().dyn_into()?).map_err(|err| err.into())
-  }
-}
-
-impl<E> Deref for CustomEvent<E> {
-  type Target = web_sys::Event;
-
-  fn deref(&self) -> &Self::Target {
-    &self.js
-  }
-}
-
-impl<E> Event for CustomEvent<E>
-where
-  E: JsPropType,
-{
-  type Arg = EventOpts<E>;
-
-  fn new(name: impl Into<JsString>, opts: EventOpts<E>) -> Self {
+  pub fn new(name: impl Into<JsString>, opts: CustomEventOpts<T>) -> Self {
     Self {
       js: create_custom_event(
         name.into(),
-        opts.detail.to_js().into(),
+        opts.detail.into(),
         opts.bubbles,
         opts.cancelable,
         opts.composed,
@@ -99,77 +89,195 @@ where
       phantom: PhantomData,
     }
   }
+
+  pub fn detail(&self) -> T {
+    T::unchecked_from_js(self.js.detail())
+  }
 }
 
-pub struct JsEventProp<E, J = ()> {
-  js_prop: JsProp<E>,
-  phantom: PhantomData<(E, J)>,
+impl<T> Deref for CustomEvent<T> {
+  type Target = web_sys::CustomEvent;
+
+  fn deref(&self) -> &Self::Target {
+    &self.js
+  }
 }
 
-impl<E, J> Default for JsEventProp<E, J>
+impl<T> AsRef<web_sys::Event> for CustomEvent<T> {
+  fn as_ref(&self) -> &web_sys::Event {
+    self.js.as_ref()
+  }
+}
+
+impl<T> AsRef<JsValue> for CustomEvent<T> {
+  fn as_ref(&self) -> &JsValue {
+    &self.js
+  }
+}
+
+impl<T> From<CustomEvent<T>> for JsValue {
+  fn from(value: CustomEvent<T>) -> Self {
+    value.js.into()
+  }
+}
+
+impl<T> JsCast for CustomEvent<T>
 where
-  E: JsPropType,
+  T: JsCast,
 {
-  fn default() -> Self {
+  fn instanceof(val: &JsValue) -> bool {
+    if !<web_sys::CustomEvent as JsCast>::instanceof(val) {
+      return false;
+    }
+
+    let event = <web_sys::CustomEvent as JsCast>::unchecked_from_js_ref(val);
+    T::instanceof(&event.detail())
+  }
+
+  fn unchecked_from_js(val: JsValue) -> Self {
     Self {
-      js_prop: JsProp::default().type_erased(),
+      js: <web_sys::CustomEvent as JsCast>::unchecked_from_js(val),
       phantom: PhantomData,
     }
   }
-}
 
-impl<E, J> JsEventProp<E, J>
-where
-  J: JsGeneric,
-{
-  pub fn new(
-    from_js: impl Fn(J) -> Result<E, J> + 'static,
-    to_js: impl Fn(&E) -> J + 'static,
-  ) -> Self {
-    Self {
-      js_prop: JsProp::new(from_js, to_js).type_erased(),
-      phantom: PhantomData,
-    }
-  }
-
-  fn type_erased(self) -> JsEventProp<E> {
-    JsEventProp {
-      js_prop: self.js_prop,
-      phantom: PhantomData,
+  fn unchecked_from_js_ref(val: &JsValue) -> &Self {
+    // SAFETY: `CustomEvent<E>` is `repr(transparent)` over `web_sys::CustomEvent`;
+    // `PhantomData<E>` is zero-sized, so the reference layouts are identical.
+    unsafe {
+      &*(<web_sys::CustomEvent as JsCast>::unchecked_from_js_ref(val)
+        as *const _ as *const Self)
     }
   }
 }
 
-pub struct EventProp<E> {
-  callback: SignalSetter<Option<Box<dyn FnMut(E)>>>,
-  js_opts: Option<Signal<JsEventProp<E>>>,
-}
+#[wasm_bindgen]
+#[derive(Debug, Clone)]
+pub struct RustEventDetail(Rc<dyn Any>);
 
-impl<E> EventProp<E>
-where
-  E: 'static,
-{
-  pub fn new() -> Self {
-    let (_, callback) = use_signal(None);
-
-    Self {
-      callback,
-      js_opts: None,
-    }
-  }
-
-  pub fn js_event<J>(
-    mut self,
-    name: impl Into<JsString>,
-    mut opts: JsEventProp<E, J>,
-  ) -> Self
+impl RustEventDetail {
+  pub fn new<T>(value: T) -> Self
   where
-    J: JsGeneric,
+    T: 'static,
   {
-    opts.js_prop.name = Some(name.into());
+    Self(Rc::new(value))
+  }
+}
 
-    let (js_opts, _) = use_signal(opts.type_erased());
-    self.js_opts = Some(js_opts);
-    self
+#[repr(transparent)]
+pub struct RustEvent<T> {
+  js: _RustEvent,
+  phantom: PhantomData<T>,
+}
+
+impl<T> RustEvent<T>
+where
+  T: 'static,
+{
+  pub fn new(name: impl Into<JsString>, opts: CustomEventOpts<T>) -> Self {
+    Self {
+      js: _RustEvent::create_rust_event(
+        name.into(),
+        RustEventDetail::new(opts.detail),
+        opts.bubbles,
+        opts.cancelable,
+        opts.composed,
+      ),
+      phantom: PhantomData,
+    }
+  }
+
+  pub fn detail(&self) -> Rc<T> {
+    let mut detail_clone = None;
+
+    self.js.borrow_detail(&mut |detail| {
+      detail_clone = Some(detail.clone());
+    });
+
+    Rc::downcast(detail_clone.unwrap_throw().0).expect_throw("type mismatch")
+  }
+}
+
+impl<T> Deref for RustEvent<T> {
+  type Target = web_sys::CustomEvent;
+
+  fn deref(&self) -> &Self::Target {
+    &self.js
+  }
+}
+
+impl<T> AsRef<web_sys::Event> for RustEvent<T> {
+  fn as_ref(&self) -> &web_sys::Event {
+    self.js.deref().as_ref()
+  }
+}
+
+impl<T> AsRef<JsValue> for RustEvent<T> {
+  fn as_ref(&self) -> &JsValue {
+    &self.js
+  }
+}
+
+impl<T> From<RustEvent<T>> for JsValue {
+  fn from(value: RustEvent<T>) -> Self {
+    value.js.into()
+  }
+}
+
+impl<T> JsCast for RustEvent<T> {
+  fn instanceof(val: &JsValue) -> bool {
+    <_RustEvent as JsCast>::instanceof(val)
+  }
+
+  fn unchecked_from_js(val: JsValue) -> Self {
+    Self {
+      js: <_RustEvent as JsCast>::unchecked_from_js(val),
+      phantom: PhantomData,
+    }
+  }
+
+  fn unchecked_from_js_ref(val: &JsValue) -> &Self {
+    // SAFETY: `RustEvent<E>` is `repr(transparent)` over `_RustEvent`;
+    // `PhantomData<E>` is zero-sized, so the reference layouts are identical.
+    unsafe {
+      &*(<_RustEvent as JsCast>::unchecked_from_js_ref(val) as *const _
+        as *const Self)
+    }
+  }
+}
+
+pub struct Event<E> {
+  name: JsString,
+  signal: RefSignal<Option<E>>,
+  listener: Signal<Option<Box<dyn Fn(E)>>>,
+}
+
+impl<E> Debug for Event<E> {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("Event")
+      .field("name", &self.name)
+      .field("signal", &self.signal)
+      .field("listener", &self.listener)
+      .finish()
+  }
+}
+
+impl<E> Event<E>
+where
+  E: JsCast + AsRef<web_sys::Event> + 'static,
+{
+  pub fn new(name: impl Into<JsString>) -> Self {
+    let (listener, _) = use_signal(None);
+
+    Self {
+      name: name.into(),
+      signal: use_ref(None),
+      listener,
+    }
+  }
+
+  pub fn dispatch(&self, event: E) -> bool {
+    self.signal.set(Some(event));
+    true
   }
 }

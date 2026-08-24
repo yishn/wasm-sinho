@@ -6,3 +6,18 @@ export function createCustomEvent(name, detail, bubbles, cancelable, composed) {
     composed,
   });
 }
+
+export class RustEvent extends CustomEvent {
+  constructor(type, detail, bubbles, cancelable, composed) {
+    super(type, {
+      detail,
+      bubbles,
+      cancelable,
+      composed,
+    });
+  }
+
+  borrowDetail(f) {
+    f(this.detail);
+  }
+}
