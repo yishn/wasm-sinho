@@ -34,6 +34,9 @@ extern "C" {
 
   #[wasm_bindgen(method, js_name = "borrowDetail")]
   fn borrow_detail(this: &_RustEvent, f: &mut dyn FnMut(&RustEventDetail));
+
+  #[wasm_bindgen(js_name = "createEvent")]
+  fn create_event(name: &JsString) -> JsValue;
 }
 
 pub trait EventType: JsCast + AsRef<web_sys::Event> + 'static {
@@ -350,5 +353,14 @@ where
 
   fn get(&self) -> SignalRef<Self::Target> {
     self.listener.get()
+  }
+}
+
+impl<E> From<Event<E>> for JsValue
+where
+  E: 'static,
+{
+  fn from(value: Event<E>) -> Self {
+    create_event(value.name.get().deref())
   }
 }

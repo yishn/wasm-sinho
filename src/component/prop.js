@@ -20,6 +20,7 @@ export function createProp(
   set,
 ) {
   return {
+    type: "prop",
     name,
     attrName,
     attrTransform,

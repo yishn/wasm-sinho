@@ -21,3 +21,7 @@ export class RustEvent extends CustomEvent {
     f(this.detail);
   }
 }
+
+export function createEvent(name) {
+  return { type: "event", name };
+}
