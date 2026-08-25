@@ -10,3 +10,21 @@ export function snakeCaseToCamelCase(str) {
 export function camelCaseToKebabCase(str) {
   return str.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
 }
+
+export function createProp(
+  name,
+  attrName,
+  attrTransform,
+  unobserved,
+  onChange,
+  set,
+) {
+  return {
+    name,
+    attrName,
+    attrTransform,
+    unobserved,
+    onChange,
+    set,
+  };
+}

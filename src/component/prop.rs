@@ -7,7 +7,10 @@ use js_sys::{
   Boolean, Function, JsGeneric, JsNullable, JsString, Number, Object,
 };
 use std::{fmt::Debug, marker::PhantomData};
-use wasm_bindgen::{JsCast, JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
+use wasm_bindgen::{
+  JsCast, JsError, JsValue, UnwrapThrowExt,
+  prelude::{Closure, wasm_bindgen},
+};
 use web_sys::console;
 
 #[wasm_bindgen(module = "/src/component/prop.js")]
@@ -23,6 +26,16 @@ extern "C" {
 
   #[wasm_bindgen(js_name = "camelCaseToKebabCase")]
   fn camel_case_to_kebab_case(input: &JsString) -> JsString;
+
+  #[wasm_bindgen(js_name = "createProp")]
+  fn create_prop(
+    name: Option<&JsString>,
+    attr_name: Option<&JsString>,
+    attr_transform: Option<&Function<fn(JsString) -> JsValue>>,
+    unobserved: bool,
+    on_change: Function<fn(Function<fn(JsValue) -> JsValue>) -> JsValue>,
+    set: Function<fn(JsValue) -> JsValue>,
+  ) -> JsValue;
 }
 
 pub trait PropType: Sized + 'static {
@@ -353,6 +366,49 @@ where
 
   fn get(&self) -> SignalRef<Self::Target> {
     self.value.get()
+  }
+}
+
+impl<T> From<Prop<T>> for JsValue
+where
+  T: 'static,
+{
+  fn from(value: Prop<T>) -> Self {
+    let on_change = Closure::<
+      dyn Fn(Function<fn(JsValue) -> JsValue>) -> JsValue,
+    >::own(move |f| {
+      value.on_change.set(Some(f));
+      JsValue::UNDEFINED
+    });
+
+    let set =
+      Closure::<dyn Fn(JsValue) -> Result<(), JsError>>::own(move |x| {
+        if let Some(from_js) = &*value.from_js.get() {
+          value.set(from_js(x).map_err(|_| JsError::new("type mismatch"))?);
+        } else {
+          return Err(JsError::new("cannot set prop"));
+        }
+
+        Ok(())
+      });
+
+    create_prop(
+      value.js_name.get().as_ref(),
+      value
+        .attr
+        .get()
+        .as_ref()
+        .and_then(|attr| attr.name.as_ref()),
+      value.attr.get().as_ref().map(|attr| &attr.transform),
+      value
+        .attr
+        .get()
+        .as_ref()
+        .map(|attr| attr.unobserved)
+        .unwrap_or_default(),
+      on_change.into_js_value().dyn_into().unwrap_throw(),
+      set.into_js_value().dyn_into().unwrap_throw(),
+    )
   }
 }
 
