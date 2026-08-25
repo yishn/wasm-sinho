@@ -1,6 +1,13 @@
-use js_sys::JsString;
+use crate::{
+  signals::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
+  use_ref, use_signal,
+};
+use js_sys::{Function, JsString};
 use std::{any::Any, fmt::Debug, marker::PhantomData, ops::Deref, rc::Rc};
-use wasm_bindgen::{JsCast, JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
+use wasm_bindgen::{
+  JsCast, JsValue, UnwrapThrowExt,
+  prelude::{Closure, wasm_bindgen},
+};
 
 #[wasm_bindgen(module = "/src/component/event.js")]
 extern "C" {
@@ -29,7 +36,7 @@ extern "C" {
   fn borrow_detail(this: &_RustEvent, f: &mut dyn FnMut(&RustEventDetail));
 }
 
-pub trait Event: JsCast + AsRef<web_sys::Event> + 'static {
+pub trait EventType: JsCast + AsRef<web_sys::Event> + 'static {
   type Options;
 
   fn new(name: JsString, opts: Self::Options) -> Self;
@@ -140,7 +147,7 @@ where
   }
 }
 
-impl<T> Event for CustomEvent<T>
+impl<T> EventType for CustomEvent<T>
 where
   T: JsCast + 'static,
 {
@@ -242,7 +249,7 @@ impl<T> JsCast for RustEvent<T> {
   }
 }
 
-impl<T> Event for RustEvent<T>
+impl<T> EventType for RustEvent<T>
 where
   T: 'static,
 {
@@ -259,5 +266,89 @@ where
       ),
       phantom: PhantomData,
     }
+  }
+}
+
+pub struct Event<E> {
+  name: Signal<JsString>,
+  evt: (Signal<Option<(E, bool)>>, SignalSetter<Option<(E, bool)>>),
+  listener: RefSignal<Option<Function<fn(JsValue) -> JsValue>>>,
+}
+
+impl<E> Debug for Event<E> {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("Event")
+      .field("name", &self.name)
+      .field("evt", &self.evt)
+      .field("listener", &self.listener)
+      .finish()
+  }
+}
+
+impl<E> Clone for Event<E> {
+  fn clone(&self) -> Self {
+    Self {
+      name: self.name.clone(),
+      evt: self.evt.clone(),
+      listener: self.listener.clone(),
+    }
+  }
+}
+
+impl<E> Copy for Event<E> {}
+
+impl<E> Event<E>
+where
+  E: EventType,
+{
+  pub fn new(name: impl Into<JsString>) -> Self {
+    Self {
+      name: use_signal(name.into()).0,
+      evt: use_signal(None),
+      listener: use_ref(None),
+    }
+  }
+
+  pub fn dispatch(&self, arg: E::Options) -> bool {
+    self
+      .evt
+      .1
+      .force_set(Some((E::new(self.name.get().clone(), arg), true)));
+    let result = self.evt.0.get().as_ref().unwrap_throw().1;
+    self.evt.1.force_set(None);
+
+    result
+  }
+
+  pub fn set<F>(&self, f: F)
+  where
+    F: Fn(&E) + 'static,
+  {
+    let closure = Closure::<dyn Fn(JsValue)>::own(move |x: JsValue| {
+      f(x.dyn_ref::<E>().expect_throw("type mismatch"));
+    });
+
+    self
+      .listener
+      .set(Some(closure.into_js_value().dyn_into().unwrap_throw()));
+  }
+
+  pub fn unset(&self) {
+    self.listener.set(None);
+  }
+
+  pub fn set_event(&self, f: Event<E>) {
+    self.listener.set_signal(f);
+  }
+}
+
+impl<E> SignalLike for Event<E>
+where
+  E: 'static,
+{
+  type Target = Option<Function<fn(JsValue) -> JsValue>>;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    self.listener.get()
   }
 }
