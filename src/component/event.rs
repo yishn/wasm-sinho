@@ -1,7 +1,3 @@
-use crate::{
-  signals::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
-  use_ref, use_signal,
-};
 use js_sys::JsString;
 use std::{any::Any, fmt::Debug, marker::PhantomData, ops::Deref, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
@@ -31,6 +27,12 @@ extern "C" {
 
   #[wasm_bindgen(method, js_name = "borrowDetail")]
   fn borrow_detail(this: &_RustEvent, f: &mut dyn FnMut(&RustEventDetail));
+}
+
+pub trait Event: JsCast + AsRef<web_sys::Event> + 'static {
+  type Options;
+
+  fn new(name: JsString, opts: Self::Options) -> Self;
 }
 
 #[derive(Debug, Clone)]
@@ -77,19 +79,6 @@ impl<T> CustomEvent<T>
 where
   T: JsCast,
 {
-  pub fn new(name: impl Into<JsString>, opts: CustomEventOpts<T>) -> Self {
-    Self {
-      js: create_custom_event(
-        name.into(),
-        opts.detail.into(),
-        opts.bubbles,
-        opts.cancelable,
-        opts.composed,
-      ),
-      phantom: PhantomData,
-    }
-  }
-
   pub fn detail(&self) -> T {
     T::unchecked_from_js(self.js.detail())
   }
@@ -151,6 +140,26 @@ where
   }
 }
 
+impl<T> Event for CustomEvent<T>
+where
+  T: JsCast + 'static,
+{
+  type Options = CustomEventOpts<T>;
+
+  fn new(name: JsString, opts: Self::Options) -> Self {
+    Self {
+      js: create_custom_event(
+        name,
+        opts.detail.into(),
+        opts.bubbles,
+        opts.cancelable,
+        opts.composed,
+      ),
+      phantom: PhantomData,
+    }
+  }
+}
+
 #[wasm_bindgen]
 #[derive(Debug, Clone)]
 struct RustEventDetail(Rc<dyn Any>);
@@ -174,19 +183,6 @@ impl<T> RustEvent<T>
 where
   T: 'static,
 {
-  pub fn new(name: impl Into<JsString>, opts: CustomEventOpts<T>) -> Self {
-    Self {
-      js: _RustEvent::create_rust_event(
-        name.into(),
-        RustEventDetail::new(opts.detail),
-        opts.bubbles,
-        opts.cancelable,
-        opts.composed,
-      ),
-      phantom: PhantomData,
-    }
-  }
-
   pub fn detail(&self) -> Rc<T> {
     let mut detail_clone = None;
 
@@ -246,65 +242,22 @@ impl<T> JsCast for RustEvent<T> {
   }
 }
 
-pub struct Event<E> {
-  name: JsString,
-  evt: (Signal<Option<(E, bool)>>, SignalSetter<Option<(E, bool)>>),
-  listener: RefSignal<Option<Box<dyn Fn(&E)>>>,
-}
-
-impl<E> Debug for Event<E> {
-  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    f.debug_struct("Event")
-      .field("name", &self.name)
-      .field("evt", &self.evt)
-      .field("listener", &self.listener)
-      .finish()
-  }
-}
-
-impl<E> Event<E>
+impl<T> Event for RustEvent<T>
 where
-  E: JsCast + AsRef<web_sys::Event> + 'static,
+  T: 'static,
 {
-  pub fn new(name: impl Into<JsString>) -> Self {
+  type Options = CustomEventOpts<T>;
+
+  fn new(name: JsString, opts: Self::Options) -> Self {
     Self {
-      name: name.into(),
-      evt: use_signal(None),
-      listener: use_ref(None),
+      js: _RustEvent::create_rust_event(
+        name,
+        RustEventDetail::new(opts.detail),
+        opts.bubbles,
+        opts.cancelable,
+        opts.composed,
+      ),
+      phantom: PhantomData,
     }
-  }
-
-  pub fn dispatch(&self, event: E) -> bool {
-    self.evt.1.force_set(Some((event, true)));
-    let result = self.evt.0.get().as_ref().unwrap_throw().1;
-    self.evt.1.force_set(None);
-
-    result
-  }
-
-  pub fn set<F>(&self, f: F)
-  where
-    F: Fn(&E) + 'static,
-  {
-    self.listener.set(Some(Box::new(f)));
-  }
-
-  pub fn unset(&self) {
-    self.listener.set(None);
-  }
-
-  pub fn set_event(&self, f: Event<E>) {
-    self.listener.set_signal(f);
-  }
-}
-
-impl<E> SignalLike for Event<E>
-where
-  E: 'static,
-{
-  type Target = Option<Box<dyn Fn(&E)>>;
-
-  fn get(&self) -> SignalRef<Self::Target> {
-    self.listener.get()
   }
 }

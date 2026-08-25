@@ -1,5 +1,5 @@
-mod prop;
 mod event;
+mod prop;
 
-pub use prop::*;
 pub use event::*;
+pub use prop::*;

@@ -1,6 +1,6 @@
-use super::{CustomEvent, Event};
+use super::{Event, event::CustomEvent};
 use crate::{
-  signals::{RefSignal, Signal, SignalLike, SignalRef},
+  signals::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
   use_effect, use_ref, use_signal,
 };
 use js_sys::{
@@ -392,13 +392,79 @@ impl<T> Clone for Prop<T> {
 
 impl<T> Copy for Prop<T> {}
 
+pub struct EventProp<E> {
+  name: JsString,
+  evt: (Signal<Option<(E, bool)>>, SignalSetter<Option<(E, bool)>>),
+  listener: RefSignal<Option<Box<dyn Fn(&E)>>>,
+}
+
+impl<E> Debug for EventProp<E> {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("Event")
+      .field("name", &self.name)
+      .field("evt", &self.evt)
+      .field("listener", &self.listener)
+      .finish()
+  }
+}
+
+impl<E> EventProp<E>
+where
+  E: Event,
+{
+  pub fn new(name: impl Into<JsString>) -> Self {
+    Self {
+      name: name.into(),
+      evt: use_signal(None),
+      listener: use_ref(None),
+    }
+  }
+
+  pub fn dispatch(&self, arg: E::Options) -> bool {
+    self
+      .evt
+      .1
+      .force_set(Some((E::new(self.name.clone(), arg), true)));
+    let result = self.evt.0.get().as_ref().unwrap_throw().1;
+    self.evt.1.force_set(None);
+
+    result
+  }
+
+  pub fn set<F>(&self, f: F)
+  where
+    F: Fn(&E) + 'static,
+  {
+    self.listener.set(Some(Box::new(f)));
+  }
+
+  pub fn unset(&self) {
+    self.listener.set(None);
+  }
+
+  pub fn set_event(&self, f: EventProp<E>) {
+    self.listener.set_signal(f);
+  }
+}
+
+impl<E> SignalLike for EventProp<E>
+where
+  E: 'static,
+{
+  type Target = Option<Box<dyn Fn(&E)>>;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    self.listener.get()
+  }
+}
+
 #[wasm_bindgen(start)]
 fn start() {
   #[derive(Debug)]
   struct Counter {
     greeting: Prop<String>,
     count: Prop<(i32, i32)>,
-    on_change: Event<CustomEvent<Number>>,
+    on_change: EventProp<CustomEvent<Number>>,
   }
 
   impl Default for Counter {
@@ -414,7 +480,7 @@ fn start() {
           )
           .default_attr(),
         ),
-        on_change: Event::new("change"),
+        on_change: EventProp::new("change"),
       }
     }
   }
