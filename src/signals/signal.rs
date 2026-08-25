@@ -8,6 +8,7 @@ use std::{
   fmt::{Debug, Display},
   marker::PhantomData,
   ops::Deref,
+  rc::Rc,
 };
 use wasm_bindgen::UnwrapThrowExt;
 
@@ -16,7 +17,7 @@ pub enum SignalRef<T>
 where
   T: ?Sized + 'static,
 {
-  Owned(Box<dyn Any>, Box<dyn Fn(&dyn Any) -> &T>),
+  Owned(Rc<dyn Any>, Box<dyn Fn(&dyn Any) -> &T>),
   GenRef(GenerationalRef<Ref<'static, T>>),
 }
 
@@ -52,34 +53,6 @@ where
   }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct SignalMap<S, F> {
-  source: S,
-  f: F,
-}
-
-impl<S, T, F, U> SignalLike for SignalMap<S, F>
-where
-  S: SignalLike<Target = T>,
-  T: 'static,
-  F: Fn(&T) -> &U + Copy + 'static,
-  U: ?Sized + 'static,
-{
-  type Target = U;
-
-  fn get(&self) -> SignalRef<Self::Target> {
-    match self.source.get() {
-      SignalRef::Owned(x, g) => {
-        let f = self.f;
-        SignalRef::Owned(x, Box::new(move |x| f(g(x))))
-      }
-      SignalRef::GenRef(gen_ref) => SignalRef::GenRef(
-        gen_ref.map(|r| Ref::map(r, |inner| (&self.f)(&inner))),
-      ),
-    }
-  }
-}
-
 pub trait SignalLike {
   type Target: ?Sized + 'static;
 
@@ -106,6 +79,63 @@ pub trait SignalLike {
     T: ?Sized,
   {
     SignalMap { source: self, f }
+  }
+}
+
+impl<T> SignalLike for Rc<T>
+where
+  T: 'static,
+{
+  type Target = T;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    SignalRef::Owned(
+      self.clone(),
+      Box::new(|x| x.downcast_ref().unwrap_throw()),
+    )
+  }
+}
+
+impl<F, T> SignalLike for F
+where
+  T: 'static,
+  F: Fn() -> T,
+{
+  type Target = T;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    SignalRef::Owned(
+      Rc::new(self()),
+      Box::new(|x| x.downcast_ref::<T>().unwrap_throw()),
+    )
+  }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SignalMap<S, F> {
+  source: S,
+  f: F,
+}
+
+impl<S, T, F, U> SignalLike for SignalMap<S, F>
+where
+  S: SignalLike<Target = T>,
+  T: 'static,
+  F: Fn(&T) -> &U + Copy + 'static,
+  U: ?Sized + 'static,
+{
+  type Target = U;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    match self.source.get() {
+      SignalRef::Owned(x, g) => {
+        let f = self.f;
+        SignalRef::Owned(x, Box::new(move |x| f(g(x))))
+      }
+      SignalRef::GenRef(gen_ref) => SignalRef::GenRef(
+        gen_ref.map(|r| Ref::map(r, |inner| (&self.f)(&inner))),
+      ),
+    }
   }
 }
 
@@ -283,21 +313,6 @@ impl<T> Clone for SignalSetter<T> {
 }
 
 impl<T> Copy for SignalSetter<T> {}
-
-impl<F, T> SignalLike for F
-where
-  T: 'static,
-  F: Fn() -> T,
-{
-  type Target = T;
-
-  fn get(&self) -> SignalRef<Self::Target> {
-    SignalRef::Owned(
-      Box::new(self()),
-      Box::new(|x| x.downcast_ref::<T>().unwrap_throw()),
-    )
-  }
-}
 
 enum RefSignalValue<T> {
   Signal(Box<dyn SignalLike<Target = T>>),

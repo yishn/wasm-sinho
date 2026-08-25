@@ -276,7 +276,10 @@ where
 
   pub fn dispatch(&self, event: E) -> bool {
     self.evt.1.force_set(Some((event, true)));
-    self.evt.0.get().as_ref().unwrap_throw().1
+    let result = self.evt.0.get().as_ref().unwrap_throw().1;
+    self.evt.1.force_set(None);
+
+    result
   }
 
   pub fn set<F>(&self, f: F)
@@ -290,10 +293,7 @@ where
     self.listener.set(None);
   }
 
-  pub fn set_signal(
-    &self,
-    f: impl SignalLike<Target = Option<Box<dyn Fn(&E)>>> + 'static,
-  ) {
+  pub fn set_event(&self, f: Event<E>) {
     self.listener.set_signal(f);
   }
 }
