@@ -1,12 +1,12 @@
 use super::{Event, event::CustomEvent};
 use crate::{
   signals::{RefSignal, SignalLike, SignalRef},
-  use_effect, use_ref,
+  use_ref,
 };
 use js_sys::{
   Boolean, Function, JsGeneric, JsNullable, JsString, Number, Object,
 };
-use std::{fmt::Debug, marker::PhantomData};
+use std::{fmt::Debug, marker::PhantomData, ops::Deref};
 use wasm_bindgen::{
   JsCast, JsError, JsValue, UnwrapThrowExt,
   prelude::{Closure, wasm_bindgen},
@@ -33,8 +33,8 @@ extern "C" {
     attr_name: Option<&JsString>,
     attr_transform: Option<&Function<fn(JsString) -> JsValue>>,
     unobserved: bool,
-    on_change: Function<fn(Function<fn(JsValue) -> JsValue>) -> JsValue>,
-    set: Function<fn(JsValue) -> JsValue>,
+    get: Option<Function<fn() -> JsValue>>,
+    set: Option<Function<fn(JsValue) -> JsValue>>,
   ) -> JsValue;
 }
 
@@ -222,7 +222,6 @@ pub struct Prop<T, J = ()> {
   js_name: RefSignal<Option<JsString>>,
   from_js: RefSignal<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>,
   to_js: RefSignal<Option<Box<dyn Fn(&T) -> JsValue>>>,
-  on_change: RefSignal<Option<Function<fn(JsValue) -> JsValue>>>,
   attr: RefSignal<Option<PropAttribute<T>>>,
   phantom: PhantomData<J>,
 }
@@ -237,38 +236,22 @@ where
     let from_js =
       use_ref::<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>(None);
     let to_js = use_ref::<Option<Box<dyn Fn(&T) -> JsValue>>>(None);
-    let on_change = use_ref::<Option<Function<fn(JsValue) -> JsValue>>>(None);
     let attr = use_ref(None);
-
-    use_effect(move || {
-      if let (Some(on_change), Some(to_js)) =
-        (on_change.get().as_ref(), to_js.get().as_ref())
-      {
-        on_change
-          .call(&JsValue::UNDEFINED, (&(to_js)(&*value.get()),))
-          .expect_throw("on_change error");
-      }
-    });
 
     Self {
       value,
       js_name,
       from_js,
       to_js,
-      on_change,
       attr,
       phantom: PhantomData,
     }
   }
 
-  pub fn default_js_conversion(
-    self,
-    js_name: impl Into<JsString>,
-  ) -> Prop<T, T::JsType>
+  pub fn default_js_conversion(self) -> Prop<T, T::JsType>
   where
     T: PropType,
   {
-    self.js_name.set(Some(js_name.into()));
     self.from_js.set(Some(Box::new(|x| {
       T::from_js(x.clone().dyn_into::<T::JsType>()?).map_err(|_| x)
     })));
@@ -279,7 +262,6 @@ where
       js_name: self.js_name,
       from_js: self.from_js,
       to_js: self.to_js,
-      on_change: self.on_change,
       attr: self.attr,
       phantom: PhantomData,
     }
@@ -287,14 +269,12 @@ where
 
   pub fn js_conversion<J>(
     self,
-    js_name: impl Into<JsString>,
     from_js: impl Fn(J) -> Result<T, J> + 'static,
     to_js: impl Fn(&T) -> J + 'static,
   ) -> Prop<T, J>
   where
     J: JsGeneric,
   {
-    self.js_name.set(Some(js_name.into()));
     self.from_js.set(Some(Box::new(move |x| {
       from_js(x.clone().dyn_into::<J>()?).map_err(|_| x)
     })));
@@ -305,7 +285,6 @@ where
       js_name: self.js_name,
       from_js: self.from_js,
       to_js: self.to_js,
-      on_change: self.on_change,
       attr: self.attr,
       phantom: PhantomData,
     }
@@ -317,6 +296,13 @@ where
 
   pub fn set_signal(&self, signal: impl SignalLike<Target = T> + 'static) {
     self.value.force_set_signal(signal);
+  }
+}
+
+impl<T, J> Prop<T, J> {
+  pub fn js_name(self, name: impl Into<JsString>) -> Self {
+    self.js_name.set(Some(name.into()));
+    self
   }
 }
 
@@ -351,7 +337,6 @@ where
       js_name: self.js_name,
       from_js: self.from_js,
       to_js: self.to_js,
-      on_change: self.on_change,
       attr: self.attr,
       phantom: PhantomData,
     }
@@ -374,13 +359,13 @@ where
   T: 'static,
 {
   fn from(value: Prop<T>) -> Self {
-    let on_change = Closure::<
-      dyn Fn(Function<fn(JsValue) -> JsValue>) -> JsValue,
-    >::own(move |f| {
-      value.on_change.set(Some(f));
-      JsValue::UNDEFINED
+    let get = Closure::<dyn Fn() -> Result<JsValue, JsError>>::own(move || {
+      if let Some(to_js) = &*value.to_js.get() {
+        Ok(to_js(value.value.get().deref()))
+      } else {
+        Err(JsError::new("cannot get prop"))
+      }
     });
-
     let set =
       Closure::<dyn Fn(JsValue) -> Result<(), JsError>>::own(move |x| {
         if let Some(from_js) = &*value.from_js.get() {
@@ -406,8 +391,16 @@ where
         .as_ref()
         .map(|attr| attr.unobserved)
         .unwrap_or_default(),
-      on_change.into_js_value().dyn_into().unwrap_throw(),
-      set.into_js_value().dyn_into().unwrap_throw(),
+      value
+        .to_js
+        .get()
+        .is_some()
+        .then(|| get.into_js_value().dyn_into().unwrap_throw()),
+      value
+        .from_js
+        .get()
+        .is_some()
+        .then(|| set.into_js_value().dyn_into().unwrap_throw()),
     )
   }
 }
@@ -419,7 +412,6 @@ impl<T, J> Debug for Prop<T, J> {
       .field("name", &self.js_name)
       .field("from_js", &self.from_js)
       .field("to_js", &self.to_js)
-      .field("on_change", &self.on_change)
       .field("attr", &self.attr)
       .finish()
   }
@@ -432,7 +424,6 @@ impl<T, J> Clone for Prop<T, J> {
       js_name: self.js_name.clone(),
       from_js: self.from_js.clone(),
       to_js: self.to_js.clone(),
-      on_change: self.on_change.clone(),
       attr: self.attr.clone(),
       phantom: PhantomData,
     }
@@ -456,12 +447,9 @@ fn start() {
   impl Default for Counter {
     fn default() -> Self {
       Self {
-        greeting: Prop::new("Hello".into())
-          .default_js_conversion("greeting")
-          .finish(),
+        greeting: Prop::new("Hello".into()).default_js_conversion().finish(),
         count: Prop::new((0, 0))
           .js_conversion::<Number>(
-            "count",
             |value| value.clone().as_f64().map(|x| (x as i32, 0)).ok_or(value),
             |value| (value.0 - value.1).into(),
           )

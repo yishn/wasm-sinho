@@ -16,7 +16,7 @@ export function createProp(
   attrName,
   attrTransform,
   unobserved,
-  onChange,
+  get,
   set,
 ) {
   return {
@@ -25,7 +25,7 @@ export function createProp(
     attrName,
     attrTransform,
     unobserved,
-    onChange,
+    get,
     set,
   };
 }
