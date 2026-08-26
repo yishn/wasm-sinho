@@ -46,9 +46,9 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
     quote! {
       {
         let setup = Box::new(self.#field_name);
-        ::sinho::Setup::set_default_name(
+        ::sinho::component::Setup::set_default_name(
           setup.as_ref(),
-          &::sinho::__private::JsString::from(#rust_name),
+          &#rust_name.into(),
         );
         setup
       }
@@ -57,7 +57,7 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
 
   quote! {
     impl #impl_generics ::sinho::Props for #name #type_generics #where_clause {
-      fn describe(&self) -> Vec<Box<dyn ::sinho::Setup>> {
+      fn describe(&self) -> Vec<Box<dyn ::sinho::component::Setup>> {
         vec![#(#setups),*]
       }
     }

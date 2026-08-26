@@ -1,10 +1,7 @@
 use super::{Event, EventType, Prop};
 use crate::{scope::SignalLike, use_effect_with_deps};
 use js_sys::{Function, JsString};
-use wasm_bindgen::{
-  JsValue, UnwrapThrowExt,
-  prelude::{Upcast, wasm_bindgen},
-};
+use wasm_bindgen::{JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
 use web_sys::HtmlElement;
 
 #[wasm_bindgen(module = "/src/component/prop.js")]

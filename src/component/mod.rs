@@ -5,3 +5,4 @@ mod setup;
 pub use event::*;
 pub use prop::*;
 pub use setup::*;
+pub use sinho_proc_macros::Props;
