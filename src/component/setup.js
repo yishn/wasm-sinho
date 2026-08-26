@@ -5,3 +5,15 @@ export function snakeCaseToCamelCase(str) {
 export function snakeCaseToKebabCase(str) {
   return str.replace(/_/g, "-");
 }
+
+export function rustNameToEventName(str) {
+  return snakeCaseToKebabCase(str).replace(/^on_/, "");
+}
+
+export function addEventListener(el, type, listener) {
+  el.addEventListener(type, listener);
+}
+
+export function removeEventListener(el, type, listener) {
+  el.removeEventListener(type, listener);
+}

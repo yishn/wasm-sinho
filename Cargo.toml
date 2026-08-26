@@ -7,11 +7,16 @@ edition = "2024"
 crate-type = ["cdylib"]
 
 [dependencies]
-sinho-proc-macros = { path = "./sinho-proc-macros" }
+sinho-proc-macros = { version = "0.1.0", path = "./sinho-proc-macros" }
 generational-box = "0.7.9"
 wasm-bindgen = "0.2.127"
 js-sys = "0.3.104"
-web-sys = { version = "0.3.104", features = ["CustomEvent", "CustomEventInit", "HtmlElement", "console"] }
+web-sys = { version = "0.3.104", features = [
+  "CustomEvent",
+  "CustomEventInit",
+  "HtmlElement",
+  "console",
+] }
 
 [workspace]
 members = ["./sinho-proc-macros"]

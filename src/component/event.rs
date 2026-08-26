@@ -292,8 +292,8 @@ where
 
 pub struct Event<E> {
   pub(super) js_name: RefSignal<Option<JsString>>,
+  pub(super) value: RefSignal<Option<Function<fn(JsValue) -> JsValue>>>,
   dispatch: RefSignal<Option<Function<fn(JsValue) -> Boolean>>>,
-  value: RefSignal<Option<Function<fn(JsValue) -> JsValue>>>,
   phantom: PhantomData<E>,
 }
 

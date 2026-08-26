@@ -198,6 +198,15 @@ impl Cleanup for () {
   }
 }
 
+impl<T> Cleanup for Option<T>
+where
+  T: Cleanup,
+{
+  fn into_closure(self) -> Option<Box<dyn FnOnce()>> {
+    self.and_then(|f| f.into_closure())
+  }
+}
+
 impl<F> Cleanup for F
 where
   F: FnOnce() + 'static,

@@ -1,6 +1,7 @@
-use super::{Event, event::CustomEvent};
+use super::{Event, Setup, event::CustomEvent};
 use crate::{
-  signals::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter}, use_ref, use_signal,
+  signals::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
+  use_ref, use_signal,
 };
 use js_sys::{
   Array, Boolean, Function, JsGeneric, JsNullable, JsString, Number, Object,
@@ -10,7 +11,7 @@ use wasm_bindgen::{
   JsCast, JsError, JsValue, UnwrapThrowExt,
   prelude::{Closure, wasm_bindgen},
 };
-use web_sys::console;
+use web_sys::{HtmlElement, console};
 
 #[wasm_bindgen(module = "/src/component/prop.js")]
 extern "C" {
@@ -434,14 +435,24 @@ impl<T, J> Clone for Prop<T, J> {
 impl<T, J> Copy for Prop<T, J> {}
 
 pub trait Props: Default + Copy {
-  fn describe_props(&self) -> JsValue;
+  fn describe(&self) -> Vec<Box<dyn Setup>>;
+
+  fn setup(&self, html_element: &HtmlElement) -> Array {
+    self
+      .describe()
+      .into_iter()
+      .map(|setup| setup.setup(html_element))
+      .collect()
+  }
 }
 
 #[wasm_bindgen(start)]
 fn start() {
+  use crate::Props;
+
   struct Person;
 
-  #[derive(Debug, Clone, Copy)]
+  #[derive(Props, Debug, Clone, Copy)]
   struct Counter {
     greeting: Prop<String>,
     count: Prop<(i32, i32)>,
@@ -463,12 +474,6 @@ fn start() {
         person: Prop::new(Person).finish(),
         on_change: Event::new().finish(),
       }
-    }
-  }
-
-  impl Props for Counter {
-    fn describe_props(&self) -> JsValue {
-      todo!()
     }
   }
 

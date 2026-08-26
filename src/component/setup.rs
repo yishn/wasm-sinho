@@ -1,8 +1,10 @@
-use super::Prop;
-use crate::signals::SignalLike;
-use js_sys::JsString;
-use std::ops::Deref;
-use wasm_bindgen::prelude::wasm_bindgen;
+use super::{Event, EventType, Prop};
+use crate::{signals::SignalLike, use_effect_with_deps};
+use js_sys::{Function, JsString};
+use wasm_bindgen::{
+  JsValue, UnwrapThrowExt,
+  prelude::{Upcast, wasm_bindgen},
+};
 use web_sys::HtmlElement;
 
 #[wasm_bindgen(module = "/src/component/prop.js")]
@@ -10,19 +12,35 @@ extern "C" {
   #[wasm_bindgen(js_name = "snakeCaseToCamelCase")]
   fn snake_case_to_camel_case(input: &JsString) -> JsString;
 
-  #[wasm_bindgen(js_name = "snakeCaseToKebabCase")]
-  fn snake_case_to_kebab_case(input: &JsString) -> JsString;
+  #[wasm_bindgen(js_name = "rustNameToEventName")]
+  fn rust_name_to_event_name(input: &JsString) -> JsString;
+
+  #[wasm_bindgen(js_name = "addEventListener")]
+  fn add_event_listener(
+    el: &HtmlElement,
+    name: &JsString,
+    listener: &Function<fn(JsValue) -> JsValue>,
+  );
+
+  #[wasm_bindgen(js_name = "removeEventListener")]
+  fn remove_event_listener(
+    el: &HtmlElement,
+    name: &JsString,
+    listener: &Function<fn(JsValue) -> JsValue>,
+  );
 }
 
 pub trait Setup {
-  fn setup(&self, rust_name: &JsString, html_element: &HtmlElement);
+  fn set_default_name(&self, rust_name: &JsString);
+
+  fn setup(&self, html_element: &HtmlElement) -> JsValue;
 }
 
 impl<T> Setup for Prop<T>
 where
   T: 'static,
 {
-  fn setup(&self, rust_name: &JsString, html_element: &HtmlElement) {
+  fn set_default_name(&self, rust_name: &JsString) {
     if self.js_name.get().is_none() {
       self.js_name.set(Some(snake_case_to_camel_case(rust_name)));
     }
@@ -33,8 +51,51 @@ where
       if let Some(attr) = attr
         && attr.name.is_none()
       {
-        attr.name = Some(snake_case_to_kebab_case(&rust_name));
+        attr.name = Some(rust_name_to_event_name(&rust_name));
       }
     });
+  }
+
+  fn setup(&self, _: &HtmlElement) -> JsValue {
+    (*self).into()
+  }
+}
+
+impl<E> Setup for Event<E>
+where
+  E: EventType,
+{
+  fn set_default_name(&self, rust_name: &JsString) {
+    if self.js_name.get().is_none() {
+      self.js_name.set(Some(rust_name_to_event_name(rust_name)));
+    }
+  }
+
+  fn setup(&self, html_element: &HtmlElement) -> JsValue {
+    let html_element = html_element.clone();
+    let js_name = self.js_name.get().as_ref().unwrap_throw().clone();
+    let value = self.value;
+
+    use_effect_with_deps(
+      move || {
+        if let Some(listener) = value.get().as_ref() {
+          let listener = listener.clone();
+
+          add_event_listener(&html_element, &js_name, &listener);
+
+          let html_element = html_element.clone();
+          let js_name = js_name.clone();
+
+          return Some(move || {
+            remove_event_listener(&html_element, &js_name, &listener);
+          });
+        }
+
+        None
+      },
+      (self.value,),
+    );
+
+    (*self).into()
   }
 }
