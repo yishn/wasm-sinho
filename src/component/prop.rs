@@ -304,6 +304,17 @@ impl<T, J> Prop<T, J> {
     self.js_name.set(Some(name.into()));
     self
   }
+
+  pub fn finish(self) -> Prop<T> {
+    Prop {
+      value: self.value,
+      js_name: self.js_name,
+      from_js: self.from_js,
+      to_js: self.to_js,
+      attr: self.attr,
+      phantom: PhantomData,
+    }
+  }
 }
 
 impl<T, J> Prop<T, J>
@@ -330,17 +341,6 @@ where
     self.attr.set(Some(attr.type_erased()));
     self
   }
-
-  pub fn finish(self) -> Prop<T> {
-    Prop {
-      value: self.value,
-      js_name: self.js_name,
-      from_js: self.from_js,
-      to_js: self.to_js,
-      attr: self.attr,
-      phantom: PhantomData,
-    }
-  }
 }
 
 impl<T> SignalLike for Prop<T>
@@ -358,18 +358,18 @@ impl<T> From<Prop<T>> for JsValue
 where
   T: 'static,
 {
-  fn from(value: Prop<T>) -> Self {
+  fn from(prop: Prop<T>) -> Self {
     let get = Closure::<dyn Fn() -> Result<JsValue, JsError>>::own(move || {
-      if let Some(to_js) = &*value.to_js.get() {
-        Ok(to_js(value.value.get().deref()))
+      if let Some(to_js) = &*prop.to_js.get() {
+        Ok(to_js(prop.value.get().deref()))
       } else {
         Err(JsError::new("cannot get prop"))
       }
     });
     let set =
       Closure::<dyn Fn(JsValue) -> Result<(), JsError>>::own(move |x| {
-        if let Some(from_js) = &*value.from_js.get() {
-          value.set(from_js(x).map_err(|_| JsError::new("type mismatch"))?);
+        if let Some(from_js) = &*prop.from_js.get() {
+          prop.set(from_js(x).map_err(|_| JsError::new("type mismatch"))?);
         } else {
           return Err(JsError::new("cannot set prop"));
         }
@@ -378,25 +378,21 @@ where
       });
 
     create_prop(
-      value.js_name.get().as_ref(),
-      value
-        .attr
-        .get()
-        .as_ref()
-        .and_then(|attr| attr.name.as_ref()),
-      value.attr.get().as_ref().map(|attr| &attr.transform),
-      value
+      prop.js_name.get().as_ref(),
+      prop.attr.get().as_ref().and_then(|attr| attr.name.as_ref()),
+      prop.attr.get().as_ref().map(|attr| &attr.transform),
+      prop
         .attr
         .get()
         .as_ref()
         .map(|attr| attr.unobserved)
         .unwrap_or_default(),
-      value
+      prop
         .to_js
         .get()
         .is_some()
         .then(|| get.into_js_value().dyn_into().unwrap_throw()),
-      value
+      prop
         .from_js
         .get()
         .is_some()
@@ -432,6 +428,12 @@ impl<T, J> Clone for Prop<T, J> {
 
 impl<T, J> Copy for Prop<T, J> {}
 
+pub trait Props: Default + Copy {
+  fn describe_props(&self) -> JsValue;
+
+  fn describe_events(&self) -> JsValue;
+}
+
 #[wasm_bindgen(start)]
 fn start() {
   struct Person;
@@ -455,8 +457,8 @@ fn start() {
           )
           .default_attribute("count")
           .finish(),
-        person: Prop::new(Person),
-        on_change: Event::new("change"),
+        person: Prop::new(Person).finish(),
+        on_change: Event::new().finish(),
       }
     }
   }

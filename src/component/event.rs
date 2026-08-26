@@ -36,7 +36,7 @@ extern "C" {
   fn borrow_detail(this: &_RustEvent, f: &mut dyn FnMut(&RustEventDetail));
 
   #[wasm_bindgen(js_name = "createEvent")]
-  fn create_event(name: &JsString) -> JsValue;
+  fn create_event(name: Option<JsString>) -> JsValue;
 }
 
 pub trait EventType: JsCast + AsRef<web_sys::Event> + 'static {
@@ -273,9 +273,9 @@ where
 }
 
 pub struct Event<E> {
-  name: Signal<JsString>,
+  name: RefSignal<Option<JsString>>,
   evt: (Signal<Option<(E, bool)>>, SignalSetter<Option<(E, bool)>>),
-  listener: RefSignal<Option<Function<fn(JsValue) -> JsValue>>>,
+  value: RefSignal<Option<Function<fn(JsValue) -> JsValue>>>,
 }
 
 impl<E> Debug for Event<E> {
@@ -283,7 +283,7 @@ impl<E> Debug for Event<E> {
     f.debug_struct("Event")
       .field("name", &self.name)
       .field("evt", &self.evt)
-      .field("listener", &self.listener)
+      .field("listener", &self.value)
       .finish()
   }
 }
@@ -293,7 +293,7 @@ impl<E> Clone for Event<E> {
     Self {
       name: self.name.clone(),
       evt: self.evt.clone(),
-      listener: self.listener.clone(),
+      value: self.value.clone(),
     }
   }
 }
@@ -304,19 +304,28 @@ impl<E> Event<E>
 where
   E: EventType,
 {
-  pub fn new(name: impl Into<JsString>) -> Self {
+  pub fn new() -> Self {
     Self {
-      name: use_signal(name.into()).0,
+      name: use_ref(None),
       evt: use_signal(None),
-      listener: use_ref(None),
+      value: use_ref(None),
     }
   }
 
-  pub fn dispatch(&self, arg: E::Options) -> bool {
+  pub fn js_name(self, value: impl Into<JsString>) -> Self {
+    self.name.set(Some(value.into()));
     self
-      .evt
-      .1
-      .force_set(Some((E::new(self.name.get().clone(), arg), true)));
+  }
+
+  pub fn finish(self) -> Self {
+    self
+  }
+
+  pub fn dispatch(&self, arg: E::Options) -> bool {
+    self.evt.1.force_set(Some((
+      E::new(self.name.get().clone().unwrap_or_default(), arg),
+      true,
+    )));
     let result = self.evt.0.get().as_ref().unwrap_throw().1;
     self.evt.1.force_set(None);
 
@@ -332,16 +341,16 @@ where
     });
 
     self
-      .listener
+      .value
       .set(Some(closure.into_js_value().dyn_into().unwrap_throw()));
   }
 
   pub fn unset(&self) {
-    self.listener.set(None);
+    self.value.set(None);
   }
 
   pub fn set_event(&self, f: Event<E>) {
-    self.listener.set_signal(f);
+    self.value.set_signal(f);
   }
 }
 
@@ -352,7 +361,7 @@ where
   type Target = Option<Function<fn(JsValue) -> JsValue>>;
 
   fn get(&self) -> SignalRef<Self::Target> {
-    self.listener.get()
+    self.value.get()
   }
 }
 
@@ -360,7 +369,7 @@ impl<E> From<Event<E>> for JsValue
 where
   E: 'static,
 {
-  fn from(value: Event<E>) -> Self {
-    create_event(value.name.get().deref())
+  fn from(event: Event<E>) -> Self {
+    create_event(event.name.get().clone())
   }
 }
