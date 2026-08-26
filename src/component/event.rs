@@ -1,4 +1,5 @@
 use crate::{
+  Mbs,
   scope::{RefSignal, SignalLike, SignalRef},
   use_ref,
 };
@@ -302,11 +303,12 @@ where
   E: EventType,
 {
   pub fn new() -> Self {
-    let dispatch = use_ref::<Option<Function<fn(JsValue) -> Boolean>>>(None);
-    let value = use_ref(None);
+    let dispatch =
+      use_ref::<Option<Function<fn(JsValue) -> Boolean>>>(Mbs::new(None));
+    let value = use_ref(Mbs::new(None));
 
     Self {
-      js_name: use_ref(None),
+      js_name: use_ref(Mbs::new(None)),
       dispatch,
       value,
       phantom: PhantomData,
@@ -314,7 +316,7 @@ where
   }
 
   pub fn js_name(self, value: impl Into<JsString>) -> Self {
-    self.js_name.set(Some(value.into()));
+    self.js_name.set(Mbs::new(Some(value.into())));
     self
   }
 
@@ -343,17 +345,17 @@ where
       f(x.dyn_ref::<E>().expect_throw("type mismatch"));
     });
 
-    self
-      .value
-      .force_set(Some(closure.into_js_value().dyn_into().unwrap_throw()));
+    self.value.force_set(Mbs::new(Some(
+      closure.into_js_value().dyn_into().unwrap_throw(),
+    )));
   }
 
   pub fn unset(&self) {
-    self.value.set(None);
+    self.value.set(Mbs::new(None));
   }
 
   pub fn set_event(&self, f: Event<E>) {
-    self.value.set_signal(f);
+    self.value.set(Mbs::signal(f));
   }
 }
 
@@ -398,7 +400,7 @@ where
   fn from(event: Event<E>) -> Self {
     let set_dispatch =
       Closure::<dyn Fn(Function<fn(JsValue) -> Boolean>)>::own(move |f| {
-        event.dispatch.set(Some(f));
+        event.dispatch.set(Mbs::new(Some(f)));
       });
 
     create_event(

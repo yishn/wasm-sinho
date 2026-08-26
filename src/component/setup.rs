@@ -1,5 +1,5 @@
 use super::{Event, EventType, Prop};
-use crate::{scope::SignalLike, use_effect_with_deps};
+use crate::{Mbs, scope::SignalLike, use_effect_with_deps};
 use js_sys::{Function, JsString};
 use wasm_bindgen::{JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
 use web_sys::HtmlElement;
@@ -39,7 +39,9 @@ where
 {
   fn set_default_name(&self, rust_name: &JsString) {
     if self.js_name.get().is_none() {
-      self.js_name.set(Some(snake_case_to_camel_case(rust_name)));
+      self
+        .js_name
+        .set(Mbs::new(Some(snake_case_to_camel_case(rust_name))));
     }
 
     let rust_name = rust_name.clone();
@@ -64,7 +66,9 @@ where
 {
   fn set_default_name(&self, rust_name: &JsString) {
     if self.js_name.get().is_none() {
-      self.js_name.set(Some(rust_name_to_event_name(rust_name)));
+      self
+        .js_name
+        .set(Mbs::new(Some(rust_name_to_event_name(rust_name))));
     }
   }
 

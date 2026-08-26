@@ -1,5 +1,6 @@
 use super::{Event, Setup, event::CustomEvent};
 use crate::{
+  Mbs,
   scope::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
   use_ref, use_signal,
 };
@@ -231,11 +232,12 @@ where
   T: 'static,
 {
   pub fn new(default_value: T) -> Self {
-    let value = use_ref(default_value);
-    let js_name = use_ref(None);
-    let from_js =
-      use_ref::<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>(None);
-    let to_js = use_ref::<Option<Box<dyn Fn(&T) -> JsValue>>>(None);
+    let value = use_ref(Mbs::new(default_value));
+    let js_name = use_ref(Mbs::new(None));
+    let from_js = use_ref::<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>(
+      Mbs::new(None),
+    );
+    let to_js = use_ref::<Option<Box<dyn Fn(&T) -> JsValue>>>(Mbs::new(None));
     let attr = use_signal(None);
 
     Self {
@@ -252,10 +254,12 @@ where
   where
     T: PropType,
   {
-    self.from_js.set(Some(Box::new(|x| {
+    self.from_js.set(Mbs::new(Some(Box::new(|x| {
       T::from_js(x.clone().dyn_into::<T::JsType>()?).map_err(|_| x)
-    })));
-    self.to_js.set(Some(Box::new(|x| x.to_js().into())));
+    }))));
+    self
+      .to_js
+      .set(Mbs::new(Some(Box::new(|x| x.to_js().into()))));
 
     Prop {
       value: self.value,
@@ -275,10 +279,12 @@ where
   where
     J: JsGeneric,
   {
-    self.from_js.set(Some(Box::new(move |x| {
+    self.from_js.set(Mbs::new(Some(Box::new(move |x| {
       from_js(x.clone().dyn_into::<J>()?).map_err(|_| x)
-    })));
-    self.to_js.set(Some(Box::new(move |x| to_js(x).into())));
+    }))));
+    self
+      .to_js
+      .set(Mbs::new(Some(Box::new(move |x| to_js(x).into()))));
 
     Prop {
       value: self.value,
@@ -290,18 +296,14 @@ where
     }
   }
 
-  pub fn set(&self, value: T) {
+  pub fn set(&self, value: Mbs<T>) {
     self.value.force_set(value);
-  }
-
-  pub fn set_signal(&self, signal: impl SignalLike<Target = T> + 'static) {
-    self.value.force_set_signal(signal);
   }
 }
 
 impl<T, J> Prop<T, J> {
   pub fn js_name(self, name: impl Into<JsString>) -> Self {
-    self.js_name.set(Some(name.into()));
+    self.js_name.set(Mbs::new(Some(name.into())));
     self
   }
 
@@ -369,7 +371,9 @@ where
     let set =
       Closure::<dyn Fn(JsValue) -> Result<(), JsError>>::own(move |x| {
         if let Some(from_js) = &*prop.from_js.get() {
-          prop.set(from_js(x).map_err(|_| JsError::new("type mismatch"))?);
+          prop.set(MaybeSignal::new(
+            from_js(x).map_err(|_| JsError::new("type mismatch"))?,
+          ));
         } else {
           return Err(JsError::new("cannot set prop"));
         }

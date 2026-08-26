@@ -333,50 +333,39 @@ impl<T> Clone for SignalSetter<T> {
 
 impl<T> Copy for SignalSetter<T> {}
 
-enum RefSignalValue<T> {
-  Signal(Box<dyn SignalLike<Target = T>>),
+pub enum MaybeSignal<T> {
   Source(T),
+  Signal(Box<dyn SignalLike<Target = T>>),
 }
 
-pub struct RefSignal<T>(
-  Signal<RefSignalValue<T>>,
-  SignalSetter<RefSignalValue<T>>,
-);
+impl<T> MaybeSignal<T> {
+  pub fn new(value: T) -> Self {
+    Self::Source(value)
+  }
+
+  pub fn signal(value: impl SignalLike<Target = T> + 'static) -> Self {
+    Self::Signal(Box::new(value))
+  }
+}
+
+pub type Mbs<T> = MaybeSignal<T>;
+
+pub struct RefSignal<T>(Signal<Mbs<T>>, SignalSetter<Mbs<T>>);
 
 impl<T> RefSignal<T>
 where
   T: 'static,
 {
-  pub fn force_set(&self, value: T) {
-    self.1.force_set(RefSignalValue::Source(value));
+  pub fn force_set(&self, value: Mbs<T>) {
+    self.1.force_set(value);
   }
 
-  pub fn set(&self, value: T) {
-    self.1.set(RefSignalValue::Source(value));
+  pub fn set(&self, value: Mbs<T>) {
+    self.1.set(value);
   }
 
-  pub fn set_silently(&self, value: T) {
-    self.1.set_silently(RefSignalValue::Source(value));
-  }
-
-  pub fn force_set_signal(
-    &self,
-    signal: impl SignalLike<Target = T> + 'static,
-  ) {
-    self.1.force_set(RefSignalValue::Signal(Box::new(signal)));
-  }
-
-  pub fn set_signal(&self, signal: impl SignalLike<Target = T> + 'static) {
-    self.1.set(RefSignalValue::Signal(Box::new(signal)));
-  }
-
-  pub fn set_signal_silently(
-    &self,
-    signal: impl SignalLike<Target = T> + 'static,
-  ) {
-    self
-      .1
-      .set_silently(RefSignalValue::Signal(Box::new(signal)));
+  pub fn set_silently(&self, value: Mbs<T>) {
+    self.1.set_silently(value);
   }
 }
 
@@ -388,16 +377,16 @@ where
 
   fn get(&self) -> SignalRef<Self::Target> {
     match &*self.0.get() {
-      RefSignalValue::Signal(signal_like) => signal_like.get(),
-      RefSignalValue::Source(_) => {
+      Mbs::Signal(signal_like) => signal_like.get(),
+      Mbs::Source(_) => {
         SignalRef::GenRef(self.0.inner.read().map(|r| {
           Ref::map(r, |inner| {
             inner
               .value
-              .downcast_ref::<RefSignalValue<T>>()
+              .downcast_ref::<Mbs<T>>()
               .map(|value| match value {
-                // RefSignalValue::Source variant
-                RefSignalValue::Source(value) => value,
+                // Mbs::Source variant
+                Mbs::Source(value) => value,
                 _ => unreachable!(),
               })
               .unwrap_throw()
@@ -438,22 +427,11 @@ where
   (signal, SignalSetter(signal))
 }
 
-pub fn use_ref<T>(value: T) -> RefSignal<T>
+pub fn use_ref<T>(value: Mbs<T>) -> RefSignal<T>
 where
   T: 'static,
 {
-  let (signal, signal_setter) = use_signal(RefSignalValue::Source(value));
-  RefSignal(signal, signal_setter)
-}
-
-pub fn use_ref_with_signal<T>(
-  value: impl SignalLike<Target = T> + 'static,
-) -> RefSignal<T>
-where
-  T: 'static,
-{
-  let (signal, signal_setter) =
-    use_signal(RefSignalValue::Signal(Box::new(value)));
+  let (signal, signal_setter) = use_signal(value);
   RefSignal(signal, signal_setter)
 }
 
