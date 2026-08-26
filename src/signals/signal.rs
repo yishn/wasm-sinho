@@ -262,7 +262,7 @@ where
   }
 
   pub fn force_set(&self, value: T) {
-    self.0.inner.write().value = Box::new(value);
+    self.set_silently(value);
     self.queue(None::<fn()>);
   }
 
@@ -271,7 +271,16 @@ where
     self.queue(Some(move || signal.inner.write().value = Box::new(value)));
   }
 
+  pub fn set_silently(&self, value: T) {
+    self.0.inner.write().value = Box::new(value);
+  }
+
   pub fn update_mut(&self, f: impl FnOnce(&mut T) + 'static) {
+    self.update_mut_silently(f);
+    self.queue(None::<fn()>);
+  }
+
+  pub fn update_mut_silently(&self, f: impl FnOnce(&mut T) + 'static) {
     f(self
       .0
       .inner
@@ -279,8 +288,6 @@ where
       .value
       .downcast_mut::<T>()
       .unwrap_throw());
-
-    self.queue(None::<fn()>);
   }
 
   pub fn update(&self, f: impl FnOnce(&T) -> T + 'static) {
@@ -293,6 +300,18 @@ where
       .unwrap_throw());
 
     self.set(value);
+  }
+
+  pub fn update_silently(&self, f: impl FnOnce(&T) -> T + 'static) {
+    let value = f(self
+      .0
+      .inner
+      .write()
+      .value
+      .downcast_mut::<T>()
+      .unwrap_throw());
+
+    self.set_silently(value);
   }
 
   pub(crate) fn transmute<U>(&self) -> SignalSetter<U> {
@@ -319,29 +338,45 @@ enum RefSignalValue<T> {
   Source(T),
 }
 
-pub struct RefSignal<T>(Signal<RefSignalValue<T>>);
+pub struct RefSignal<T>(
+  Signal<RefSignalValue<T>>,
+  SignalSetter<RefSignalValue<T>>,
+);
 
 impl<T> RefSignal<T>
 where
   T: 'static,
 {
   pub fn force_set(&self, value: T) {
-    SignalSetter(self.0).force_set(RefSignalValue::Source(value));
+    self.1.force_set(RefSignalValue::Source(value));
   }
 
   pub fn set(&self, value: T) {
-    SignalSetter(self.0).set(RefSignalValue::Source(value));
+    self.1.set(RefSignalValue::Source(value));
+  }
+
+  pub fn set_silently(&self, value: T) {
+    self.1.set_silently(RefSignalValue::Source(value));
   }
 
   pub fn force_set_signal(
     &self,
     signal: impl SignalLike<Target = T> + 'static,
   ) {
-    SignalSetter(self.0).force_set(RefSignalValue::Signal(Box::new(signal)));
+    self.1.force_set(RefSignalValue::Signal(Box::new(signal)));
   }
 
   pub fn set_signal(&self, signal: impl SignalLike<Target = T> + 'static) {
-    SignalSetter(self.0).set(RefSignalValue::Signal(Box::new(signal)));
+    self.1.set(RefSignalValue::Signal(Box::new(signal)));
+  }
+
+  pub fn set_signal_silently(
+    &self,
+    signal: impl SignalLike<Target = T> + 'static,
+  ) {
+    self
+      .1
+      .set_silently(RefSignalValue::Signal(Box::new(signal)));
   }
 }
 
@@ -389,7 +424,7 @@ impl<T> Eq for RefSignal<T> {}
 
 impl<T> Clone for RefSignal<T> {
   fn clone(&self) -> Self {
-    Self(self.0.clone())
+    Self(self.0.clone(), self.1.clone())
   }
 }
 
@@ -407,8 +442,8 @@ pub fn use_ref<T>(value: T) -> RefSignal<T>
 where
   T: 'static,
 {
-  let (signal, _) = use_signal(RefSignalValue::Source(value));
-  RefSignal(signal)
+  let (signal, signal_setter) = use_signal(RefSignalValue::Source(value));
+  RefSignal(signal, signal_setter)
 }
 
 pub fn use_ref_with_signal<T>(
@@ -417,8 +452,9 @@ pub fn use_ref_with_signal<T>(
 where
   T: 'static,
 {
-  let (signal, _) = use_signal(RefSignalValue::Signal(Box::new(value)));
-  RefSignal(signal)
+  let (signal, signal_setter) =
+    use_signal(RefSignalValue::Signal(Box::new(value)));
+  RefSignal(signal, signal_setter)
 }
 
 pub fn use_memo<T>(mut f: impl FnMut() -> T + 'static) -> Signal<T>
