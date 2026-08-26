@@ -1,8 +1,9 @@
 use crate::{
+  flush_batch,
   signals::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
-  use_ref, use_signal,
+  use_effect_with_deps, use_ref, use_signal,
 };
-use js_sys::{Function, JsString};
+use js_sys::{Boolean, Function, JsString, Undefined};
 use std::{any::Any, fmt::Debug, marker::PhantomData, ops::Deref, rc::Rc};
 use wasm_bindgen::{
   JsCast, JsValue, UnwrapThrowExt,
@@ -36,7 +37,10 @@ extern "C" {
   fn borrow_detail(this: &_RustEvent, f: &mut dyn FnMut(&RustEventDetail));
 
   #[wasm_bindgen(js_name = "createEvent")]
-  fn create_event(name: Option<JsString>) -> JsValue;
+  fn create_event(
+    name: Option<JsString>,
+    set_dispatch: Function<fn(Function<fn(JsValue) -> Boolean>) -> Undefined>,
+  ) -> JsValue;
 }
 
 pub trait EventType: JsCast + AsRef<web_sys::Event> + 'static {
@@ -91,6 +95,21 @@ where
 {
   pub fn detail(&self) -> T {
     T::unchecked_from_js(self.js.detail())
+  }
+}
+
+impl<T> Debug for CustomEvent<T> {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("CustomEvent").field("js", &self.js).finish()
+  }
+}
+
+impl<T> Clone for CustomEvent<T> {
+  fn clone(&self) -> Self {
+    Self {
+      js: self.js.clone(),
+      phantom: self.phantom.clone(),
+    }
   }
 }
 
@@ -274,41 +293,24 @@ where
 
 pub struct Event<E> {
   name: RefSignal<Option<JsString>>,
-  evt: (Signal<Option<(E, bool)>>, SignalSetter<Option<(E, bool)>>),
+  dispatch: RefSignal<Option<Function<fn(JsValue) -> Boolean>>>,
   value: RefSignal<Option<Function<fn(JsValue) -> JsValue>>>,
+  phantom: PhantomData<E>,
 }
-
-impl<E> Debug for Event<E> {
-  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    f.debug_struct("Event")
-      .field("name", &self.name)
-      .field("evt", &self.evt)
-      .field("listener", &self.value)
-      .finish()
-  }
-}
-
-impl<E> Clone for Event<E> {
-  fn clone(&self) -> Self {
-    Self {
-      name: self.name.clone(),
-      evt: self.evt.clone(),
-      value: self.value.clone(),
-    }
-  }
-}
-
-impl<E> Copy for Event<E> {}
 
 impl<E> Event<E>
 where
   E: EventType,
 {
   pub fn new() -> Self {
+    let dispatch = use_ref::<Option<Function<fn(JsValue) -> Boolean>>>(None);
+    let value = use_ref(None);
+
     Self {
       name: use_ref(None),
-      evt: use_signal(None),
-      value: use_ref(None),
+      dispatch,
+      value,
+      phantom: PhantomData,
     }
   }
 
@@ -321,15 +323,17 @@ where
     self
   }
 
-  pub fn dispatch(&self, arg: E::Options) -> bool {
-    self.evt.1.force_set(Some((
-      E::new(self.name.get().clone().unwrap_or_default(), arg),
-      true,
-    )));
-    let result = self.evt.0.get().as_ref().unwrap_throw().1;
-    self.evt.1.force_set(None);
+  pub fn dispatch(&self, opts: E::Options) -> bool {
+    if let Some(dispatch) = self.dispatch.get().deref() {
+      let cont = dispatch.call(
+        &JsValue::UNDEFINED,
+        (&E::new(self.name.get().clone().unwrap_or_default(), opts).into(),),
+      );
 
-    result
+      return cont.ok().and_then(|cont| cont.as_bool()).unwrap_or(true);
+    }
+
+    true
   }
 
   pub fn set<F>(&self, f: F)
@@ -342,7 +346,7 @@ where
 
     self
       .value
-      .set(Some(closure.into_js_value().dyn_into().unwrap_throw()));
+      .force_set(Some(closure.into_js_value().dyn_into().unwrap_throw()));
   }
 
   pub fn unset(&self) {
@@ -365,11 +369,42 @@ where
   }
 }
 
+impl<E> Debug for Event<E> {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("Event")
+      .field("name", &self.name)
+      .field("dispatch", &self.dispatch)
+      .field("value", &self.value)
+      .finish()
+  }
+}
+
+impl<E> Clone for Event<E> {
+  fn clone(&self) -> Self {
+    Self {
+      name: self.name.clone(),
+      dispatch: self.dispatch.clone(),
+      value: self.value.clone(),
+      phantom: self.phantom.clone(),
+    }
+  }
+}
+
+impl<E> Copy for Event<E> {}
+
 impl<E> From<Event<E>> for JsValue
 where
   E: 'static,
 {
   fn from(event: Event<E>) -> Self {
-    create_event(event.name.get().clone())
+    let set_dispatch =
+      Closure::<dyn Fn(Function<fn(JsValue) -> Boolean>)>::own(move |f| {
+        event.dispatch.set(Some(f));
+      });
+
+    create_event(
+      event.name.get().clone(),
+      set_dispatch.into_js_value().dyn_into().unwrap_throw(),
+    )
   }
 }

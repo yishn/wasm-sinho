@@ -22,6 +22,6 @@ export class RustEvent extends CustomEvent {
   }
 }
 
-export function createEvent(name) {
-  return { type: "event", name };
+export function createEvent(name, setDispatch) {
+  return { type: "event", name, setDispatch };
 }
