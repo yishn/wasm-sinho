@@ -1,10 +1,9 @@
 use super::{Event, event::CustomEvent};
 use crate::{
-  signals::{RefSignal, SignalLike, SignalRef},
-  use_ref,
+  signals::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter}, use_ref, use_signal,
 };
 use js_sys::{
-  Boolean, Function, JsGeneric, JsNullable, JsString, Number, Object,
+  Array, Boolean, Function, JsGeneric, JsNullable, JsString, Number, Object,
 };
 use std::{fmt::Debug, marker::PhantomData, ops::Deref};
 use wasm_bindgen::{
@@ -23,9 +22,6 @@ extern "C" {
   static BOOLEAN_ATTR_TRANSFORM: Function<fn(JsString) -> Boolean>;
   #[wasm_bindgen(thread_local_v2, js_name = "jsonAttrTransform")]
   static JSON_ATTR_TRANSFORM: Function<fn(JsString) -> Object>;
-
-  #[wasm_bindgen(js_name = "camelCaseToKebabCase")]
-  fn camel_case_to_kebab_case(input: &JsString) -> JsString;
 
   #[wasm_bindgen(js_name = "createProp")]
   fn create_prop(
@@ -168,7 +164,7 @@ where
 }
 
 pub struct PropAttribute<T, J = ()> {
-  name: Option<JsString>,
+  pub(super) name: Option<JsString>,
   transform: Function<fn(JsString) -> JsValue>,
   unobserved: bool,
   phantom: PhantomData<(T, J)>,
@@ -218,11 +214,14 @@ impl<T, J> Debug for PropAttribute<T, J> {
 }
 
 pub struct Prop<T, J = ()> {
+  pub(super) js_name: RefSignal<Option<JsString>>,
   value: RefSignal<T>,
-  js_name: RefSignal<Option<JsString>>,
   from_js: RefSignal<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>,
   to_js: RefSignal<Option<Box<dyn Fn(&T) -> JsValue>>>,
-  attr: RefSignal<Option<PropAttribute<T>>>,
+  pub(super) attr: (
+    Signal<Option<PropAttribute<T>>>,
+    SignalSetter<Option<PropAttribute<T>>>,
+  ),
   phantom: PhantomData<J>,
 }
 
@@ -236,7 +235,7 @@ where
     let from_js =
       use_ref::<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>(None);
     let to_js = use_ref::<Option<Box<dyn Fn(&T) -> JsValue>>>(None);
-    let attr = use_ref(None);
+    let attr = use_signal(None);
 
     Self {
       value,
@@ -328,7 +327,7 @@ where
   {
     let mut attr = PropAttribute::new(J::attr_transform());
     attr.name = Some(name.into());
-    self.attr.set(Some(attr.type_erased()));
+    self.attr.1.set(Some(attr.type_erased()));
     self
   }
 
@@ -338,7 +337,7 @@ where
     mut attr: PropAttribute<T, J>,
   ) -> Self {
     attr.name = Some(name.into());
-    self.attr.set(Some(attr.type_erased()));
+    self.attr.1.set(Some(attr.type_erased()));
     self
   }
 }
@@ -379,10 +378,16 @@ where
 
     create_prop(
       prop.js_name.get().as_ref(),
-      prop.attr.get().as_ref().and_then(|attr| attr.name.as_ref()),
-      prop.attr.get().as_ref().map(|attr| &attr.transform),
       prop
         .attr
+        .0
+        .get()
+        .as_ref()
+        .and_then(|attr| attr.name.as_ref()),
+      prop.attr.0.get().as_ref().map(|attr| &attr.transform),
+      prop
+        .attr
+        .0
         .get()
         .as_ref()
         .map(|attr| attr.unobserved)
@@ -430,15 +435,13 @@ impl<T, J> Copy for Prop<T, J> {}
 
 pub trait Props: Default + Copy {
   fn describe_props(&self) -> JsValue;
-
-  fn describe_events(&self) -> JsValue;
 }
 
 #[wasm_bindgen(start)]
 fn start() {
   struct Person;
 
-  #[derive(Debug)]
+  #[derive(Debug, Clone, Copy)]
   struct Counter {
     greeting: Prop<String>,
     count: Prop<(i32, i32)>,
@@ -460,6 +463,12 @@ fn start() {
         person: Prop::new(Person).finish(),
         on_change: Event::new().finish(),
       }
+    }
+  }
+
+  impl Props for Counter {
+    fn describe_props(&self) -> JsValue {
+      todo!()
     }
   }
 

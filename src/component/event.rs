@@ -1,7 +1,6 @@
 use crate::{
-  flush_batch,
-  signals::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
-  use_effect_with_deps, use_ref, use_signal,
+  signals::{RefSignal, SignalLike, SignalRef},
+  use_ref,
 };
 use js_sys::{Boolean, Function, JsString, Undefined};
 use std::{any::Any, fmt::Debug, marker::PhantomData, ops::Deref, rc::Rc};
@@ -292,7 +291,7 @@ where
 }
 
 pub struct Event<E> {
-  name: RefSignal<Option<JsString>>,
+  pub(super) js_name: RefSignal<Option<JsString>>,
   dispatch: RefSignal<Option<Function<fn(JsValue) -> Boolean>>>,
   value: RefSignal<Option<Function<fn(JsValue) -> JsValue>>>,
   phantom: PhantomData<E>,
@@ -307,7 +306,7 @@ where
     let value = use_ref(None);
 
     Self {
-      name: use_ref(None),
+      js_name: use_ref(None),
       dispatch,
       value,
       phantom: PhantomData,
@@ -315,7 +314,7 @@ where
   }
 
   pub fn js_name(self, value: impl Into<JsString>) -> Self {
-    self.name.set(Some(value.into()));
+    self.js_name.set(Some(value.into()));
     self
   }
 
@@ -327,7 +326,7 @@ where
     if let Some(dispatch) = self.dispatch.get().deref() {
       let cont = dispatch.call(
         &JsValue::UNDEFINED,
-        (&E::new(self.name.get().clone().unwrap_or_default(), opts).into(),),
+        (&E::new(self.js_name.get().clone().unwrap_or_default(), opts).into(),),
       );
 
       return cont.ok().and_then(|cont| cont.as_bool()).unwrap_or(true);
@@ -372,7 +371,7 @@ where
 impl<E> Debug for Event<E> {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     f.debug_struct("Event")
-      .field("name", &self.name)
+      .field("js_name", &self.js_name)
       .field("dispatch", &self.dispatch)
       .field("value", &self.value)
       .finish()
@@ -382,7 +381,7 @@ impl<E> Debug for Event<E> {
 impl<E> Clone for Event<E> {
   fn clone(&self) -> Self {
     Self {
-      name: self.name.clone(),
+      js_name: self.js_name.clone(),
       dispatch: self.dispatch.clone(),
       value: self.value.clone(),
       phantom: self.phantom.clone(),
@@ -403,7 +402,7 @@ where
       });
 
     create_event(
-      event.name.get().clone(),
+      event.js_name.get().clone(),
       set_dispatch.into_js_value().dyn_into().unwrap_throw(),
     )
   }
