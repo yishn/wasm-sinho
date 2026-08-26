@@ -1,6 +1,6 @@
 use super::{Event, Setup, event::CustomEvent};
 use crate::{
-  signals::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
+  scope::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
   use_ref, use_signal,
 };
 use js_sys::{

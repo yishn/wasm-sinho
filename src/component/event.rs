@@ -1,5 +1,5 @@
 use crate::{
-  signals::{RefSignal, SignalLike, SignalRef},
+  scope::{RefSignal, SignalLike, SignalRef},
   use_ref,
 };
 use js_sys::{Boolean, Function, JsString, Undefined};

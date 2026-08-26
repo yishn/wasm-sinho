@@ -1,5 +1,5 @@
 use super::{Event, EventType, Prop};
-use crate::{signals::SignalLike, use_effect_with_deps};
+use crate::{scope::SignalLike, use_effect_with_deps};
 use js_sys::{Function, JsString};
 use wasm_bindgen::{
   JsValue, UnwrapThrowExt,
