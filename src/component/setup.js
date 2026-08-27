@@ -10,6 +10,13 @@ export function rustNameToEventName(str) {
   return snakeCaseToKebabCase(str).replace(/^on_/, "");
 }
 
+export function defineProperty(el, name, get, set) {
+  Object.defineProperty(el, name, {
+    get,
+    set,
+  });
+}
+
 export function addEventListener(el, type, listener) {
   el.addEventListener(type, listener);
 }

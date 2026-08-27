@@ -31,8 +31,6 @@ extern "C" {
     attr_name: Option<&JsString>,
     attr_transform: Option<&Function<fn(JsString) -> JsValue>>,
     unobserved: bool,
-    get: Option<Function<fn() -> JsValue>>,
-    set: Option<Function<fn(JsValue) -> JsValue>>,
   ) -> JsValue;
 }
 
@@ -167,8 +165,8 @@ where
 
 pub struct PropAttribute<T, J = ()> {
   pub(super) name: Option<JsString>,
-  transform: Function<fn(JsString) -> JsValue>,
-  unobserved: bool,
+  pub(super) transform: Function<fn(JsString) -> JsValue>,
+  pub(super) unobserved: bool,
   phantom: PhantomData<(T, J)>,
 }
 
@@ -217,9 +215,10 @@ impl<T, J> Debug for PropAttribute<T, J> {
 
 pub struct Prop<T, J = ()> {
   pub(super) js_name: RefSignal<Option<JsString>>,
-  value: RefSignal<T>,
-  from_js: RefSignal<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>,
-  to_js: RefSignal<Option<Box<dyn Fn(&T) -> JsValue>>>,
+  pub(super) value: RefSignal<T>,
+  pub(super) from_js:
+    RefSignal<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>,
+  pub(super) to_js: RefSignal<Option<Box<dyn Fn(&T) -> JsValue>>>,
   pub(super) attr: (
     Signal<Option<PropAttribute<T>>>,
     SignalSetter<Option<PropAttribute<T>>>,
@@ -361,26 +360,6 @@ where
   T: 'static,
 {
   fn from(prop: Prop<T>) -> Self {
-    let get = Closure::<dyn Fn() -> Result<JsValue, JsError>>::own(move || {
-      if let Some(to_js) = &*prop.to_js.get() {
-        Ok(to_js(prop.value.get().deref()))
-      } else {
-        Err(JsError::new("cannot get prop"))
-      }
-    });
-    let set =
-      Closure::<dyn Fn(JsValue) -> Result<(), JsError>>::own(move |x| {
-        if let Some(from_js) = &*prop.from_js.get() {
-          prop.set(MaybeSignal::new(
-            from_js(x).map_err(|_| JsError::new("type mismatch"))?,
-          ));
-        } else {
-          return Err(JsError::new("cannot set prop"));
-        }
-
-        Ok(())
-      });
-
     create_prop(
       prop.js_name.get().as_ref(),
       prop
@@ -397,16 +376,6 @@ where
         .as_ref()
         .map(|attr| attr.unobserved)
         .unwrap_or_default(),
-      prop
-        .to_js
-        .get()
-        .is_some()
-        .then(|| get.into_js_value().dyn_into().unwrap_throw()),
-      prop
-        .from_js
-        .get()
-        .is_some()
-        .then(|| set.into_js_value().dyn_into().unwrap_throw()),
     )
   }
 }
@@ -441,12 +410,10 @@ impl<T, J> Copy for Prop<T, J> {}
 pub trait Props: Default + Copy {
   fn describe(&self) -> Vec<Box<dyn Setup>>;
 
-  fn setup(&self, html_element: &HtmlElement) -> Array {
-    self
-      .describe()
-      .into_iter()
-      .map(|setup| setup.setup(html_element))
-      .collect()
+  fn setup(&self, html_element: &HtmlElement) {
+    for entry in self.describe() {
+      entry.setup(html_element);
+    }
   }
 }
 

@@ -3,21 +3,12 @@ export const numberAttrTransform = (x) => +x;
 export const booleanAttrTransform = () => true;
 export const jsonAttrTransform = (x) => JSON.parse(x);
 
-export function createProp(
-  name,
-  attrName,
-  attrTransform,
-  unobserved,
-  get,
-  set,
-) {
+export function createProp(name, attrName, attrTransform, unobserved) {
   return {
     type: "prop",
     name,
     attrName,
     attrTransform,
     unobserved,
-    get,
-    set,
   };
 }

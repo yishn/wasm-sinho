@@ -1,7 +1,11 @@
 use super::{Event, EventType, Prop};
 use crate::{Mbs, scope::SignalLike, use_effect_with_deps};
 use js_sys::{Function, JsString};
-use wasm_bindgen::{JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
+use std::ops::Deref;
+use wasm_bindgen::{
+  JsCast, JsError, JsValue, UnwrapThrowExt,
+  prelude::{Closure, wasm_bindgen},
+};
 use web_sys::HtmlElement;
 
 #[wasm_bindgen(module = "/src/component/prop.js")]
@@ -11,6 +15,14 @@ extern "C" {
 
   #[wasm_bindgen(js_name = "rustNameToEventName")]
   fn rust_name_to_event_name(input: &JsString) -> JsString;
+
+  #[wasm_bindgen(js_name = "defineProperty")]
+  fn define_property(
+    el: &HtmlElement,
+    name: &JsString,
+    get: &Function<fn() -> JsValue>,
+    set: &Function<fn(JsValue) -> JsValue>,
+  );
 
   #[wasm_bindgen(js_name = "addEventListener")]
   fn add_event_listener(
@@ -30,7 +42,9 @@ extern "C" {
 pub trait Setup {
   fn set_default_name(&self, rust_name: &JsString);
 
-  fn setup(&self, html_element: &HtmlElement) -> JsValue;
+  fn setup(&self, html_element: &HtmlElement);
+
+  fn to_js(&self) -> JsValue;
 }
 
 impl<T> Setup for Prop<T>
@@ -55,7 +69,38 @@ where
     });
   }
 
-  fn setup(&self, _: &HtmlElement) -> JsValue {
+  fn setup(&self, html_element: &HtmlElement) {
+    let prop = *self;
+
+    let get = Closure::<dyn Fn() -> Result<JsValue, JsError>>::own(move || {
+      if let Some(to_js) = &*prop.to_js.peek() {
+        Ok(to_js(prop.value.peek().deref()))
+      } else {
+        Err(JsError::new("cannot get prop"))
+      }
+    });
+    let set =
+      Closure::<dyn Fn(JsValue) -> Result<(), JsError>>::own(move |x| {
+        if let Some(from_js) = prop.from_js.peek().deref() {
+          prop.set(Mbs::new(
+            from_js(x).map_err(|_| JsError::new("type mismatch"))?,
+          ));
+        } else {
+          return Err(JsError::new("cannot set prop"));
+        }
+
+        Ok(())
+      });
+
+    define_property(
+      html_element,
+      self.js_name.get().as_ref().unwrap_throw(),
+      &get.into_js_value().dyn_into().unwrap_throw(),
+      &set.into_js_value().dyn_into().unwrap_throw(),
+    );
+  }
+
+  fn to_js(&self) -> JsValue {
     (*self).into()
   }
 }
@@ -72,7 +117,7 @@ where
     }
   }
 
-  fn setup(&self, html_element: &HtmlElement) -> JsValue {
+  fn setup(&self, html_element: &HtmlElement) {
     let html_element = html_element.clone();
     let js_name = self.js_name.get().as_ref().unwrap_throw().clone();
     let value = self.value;
@@ -96,7 +141,9 @@ where
       },
       (self.value,),
     );
+  }
 
+  fn to_js(&self) -> JsValue {
     (*self).into()
   }
 }
