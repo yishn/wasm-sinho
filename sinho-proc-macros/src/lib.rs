@@ -48,7 +48,7 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
         let setup = Box::new(self.#field_name);
         ::sinho::component::Setup::set_default_name(
           setup.as_ref(),
-          &#rust_name.into(),
+          &From::from(#rust_name),
         );
         setup
       }
