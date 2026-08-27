@@ -1,6 +1,6 @@
 use super::Setup;
 use crate::{
-  Mbs,
+  MaybeSignal, Source,
   scope::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
   use_ref, use_signal,
 };
@@ -8,10 +8,7 @@ use js_sys::{
   Boolean, Function, JsGeneric, JsNullable, JsString, Number, Object,
 };
 use std::{fmt::Debug, marker::PhantomData};
-use wasm_bindgen::{
-  JsCast, JsValue, UnwrapThrowExt,
-  prelude::wasm_bindgen,
-};
+use wasm_bindgen::{JsCast, JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
 use web_sys::HtmlElement;
 
 #[wasm_bindgen(module = "/src/component/prop.js")]
@@ -231,12 +228,12 @@ where
   T: 'static,
 {
   pub fn new(default_value: T) -> Self {
-    let value = use_ref(Mbs::new(default_value));
-    let js_name = use_ref(Mbs::new(None));
+    let value = use_ref(Source(default_value));
+    let js_name = use_ref(Source(None));
     let from_js = use_ref::<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>(
-      Mbs::new(None),
+      Source(None),
     );
-    let to_js = use_ref::<Option<Box<dyn Fn(&T) -> JsValue>>>(Mbs::new(None));
+    let to_js = use_ref::<Option<Box<dyn Fn(&T) -> JsValue>>>(Source(None));
     let attr = use_signal(None);
 
     Self {
@@ -253,12 +250,13 @@ where
   where
     T: PropType,
   {
-    self.from_js.set(Mbs::new(Some(Box::new(|x| {
+    self.from_js.set(Source(Some(Box::new(|x: JsValue| {
       T::from_js(x.clone().dyn_into::<T::JsType>()?).map_err(|_| x)
-    }))));
-    self
-      .to_js
-      .set(Mbs::new(Some(Box::new(|x| x.to_js().into()))));
+    })
+      as Box<dyn Fn(JsValue) -> Result<T, JsValue>>)));
+    self.to_js.set(Source(Some(
+      Box::new(|x: &T| x.to_js().into()) as Box<dyn Fn(&T) -> JsValue>
+    )));
 
     Prop {
       value: self.value,
@@ -278,12 +276,13 @@ where
   where
     J: JsGeneric,
   {
-    self.from_js.set(Mbs::new(Some(Box::new(move |x| {
+    self.from_js.set(Source(Some(Box::new(move |x: JsValue| {
       from_js(x.clone().dyn_into::<J>()?).map_err(|_| x)
-    }))));
-    self
-      .to_js
-      .set(Mbs::new(Some(Box::new(move |x| to_js(x).into()))));
+    })
+      as Box<dyn Fn(JsValue) -> Result<T, JsValue>>)));
+    self.to_js.set(Source(Some(
+      Box::new(move |x: &T| to_js(x).into()) as Box<dyn Fn(&T) -> JsValue>
+    )));
 
     Prop {
       value: self.value,
@@ -295,14 +294,14 @@ where
     }
   }
 
-  pub fn set(&self, value: Mbs<T>) {
+  pub fn set(&self, value: impl Into<MaybeSignal<T>>) {
     self.value.force_set(value);
   }
 }
 
 impl<T, J> Prop<T, J> {
   pub fn js_name(self, name: impl Into<JsString>) -> Self {
-    self.js_name.set(Mbs::new(Some(name.into())));
+    self.js_name.set(Source(Some(name.into())));
     self
   }
 

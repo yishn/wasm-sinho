@@ -1,5 +1,5 @@
 use super::{Event, EventType, Prop};
-use crate::{Mbs, scope::SignalLike, use_effect_with_deps};
+use crate::{Source, scope::SignalLike, use_effect_with_deps};
 use js_sys::{Function, JsString};
 use std::ops::Deref;
 use wasm_bindgen::{
@@ -55,7 +55,7 @@ where
     if self.js_name.get().is_none() {
       self
         .js_name
-        .set(Mbs::new(Some(snake_case_to_camel_case(rust_name))));
+        .set(Source(Some(snake_case_to_camel_case(rust_name))));
     }
 
     let rust_name = rust_name.clone();
@@ -82,7 +82,7 @@ where
     let set =
       Closure::<dyn Fn(JsValue) -> Result<(), JsError>>::own(move |x| {
         if let Some(from_js) = prop.from_js.peek().deref() {
-          prop.set(Mbs::new(
+          prop.set(Source(
             from_js(x).map_err(|_| JsError::new("type mismatch"))?,
           ));
         } else {
@@ -113,7 +113,7 @@ where
     if self.js_name.get().is_none() {
       self
         .js_name
-        .set(Mbs::new(Some(rust_name_to_event_name(rust_name))));
+        .set(Source(Some(rust_name_to_event_name(rust_name))));
     }
   }
 

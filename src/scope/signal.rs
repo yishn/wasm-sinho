@@ -1,4 +1,5 @@
 use super::{Effect, GLOBAL_STATE, Scope, use_batch, use_priority_effect};
+use crate::global::Global;
 use generational_box::{GenerationalBox, GenerationalRef};
 use std::{
   any::Any,
@@ -9,7 +10,6 @@ use std::{
   rc::Rc,
 };
 use wasm_bindgen::UnwrapThrowExt;
-use crate::global::Global;
 
 #[non_exhaustive]
 pub enum SignalRef<T>
@@ -337,34 +337,40 @@ pub enum MaybeSignal<T> {
   Signal(Box<dyn SignalLike<Target = T>>),
 }
 
-impl<T> MaybeSignal<T> {
-  pub fn new(value: T) -> Self {
-    Self::Source(value)
-  }
-
-  pub fn signal(value: impl SignalLike<Target = T> + 'static) -> Self {
+impl<S, T> From<S> for MaybeSignal<T>
+where
+  S: SignalLike<Target = T> + 'static,
+{
+  fn from(value: S) -> Self {
     Self::Signal(Box::new(value))
   }
 }
 
-pub type Mbs<T> = MaybeSignal<T>;
+#[derive(Debug, Clone, Copy, Default, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Source<T>(pub T);
 
-pub struct RefSignal<T>(Signal<Mbs<T>>, SignalSetter<Mbs<T>>);
+impl<T> From<Source<T>> for MaybeSignal<T> {
+  fn from(value: Source<T>) -> Self {
+    Self::Source(value.0)
+  }
+}
+
+pub struct RefSignal<T>(Signal<MaybeSignal<T>>, SignalSetter<MaybeSignal<T>>);
 
 impl<T> RefSignal<T>
 where
   T: 'static,
 {
-  pub fn force_set(&self, value: Mbs<T>) {
-    self.1.force_set(value);
+  pub fn force_set(&self, value: impl Into<MaybeSignal<T>>) {
+    self.1.force_set(value.into());
   }
 
-  pub fn set(&self, value: Mbs<T>) {
-    self.1.set(value);
+  pub fn set(&self, value: impl Into<MaybeSignal<T>>) {
+    self.1.set(value.into());
   }
 
-  pub fn set_silently(&self, value: Mbs<T>) {
-    self.1.set_silently(value);
+  pub fn set_silently(&self, value: impl Into<MaybeSignal<T>>) {
+    self.1.set_silently(value.into());
   }
 }
 
@@ -376,16 +382,16 @@ where
 
   fn get(&self) -> SignalRef<Self::Target> {
     match &*self.0.get() {
-      Mbs::Signal(signal_like) => signal_like.get(),
-      Mbs::Source(_) => {
+      MaybeSignal::Signal(signal_like) => signal_like.get(),
+      MaybeSignal::Source(_) => {
         SignalRef::GenRef(self.0.inner.read().map(|r| {
           Ref::map(r, |inner| {
             inner
               .value
-              .downcast_ref::<Mbs<T>>()
+              .downcast_ref::<MaybeSignal<T>>()
               .map(|value| match value {
                 // Mbs::Source variant
-                Mbs::Source(value) => value,
+                MaybeSignal::Source(value) => value,
                 _ => unreachable!(),
               })
               .unwrap_throw()
@@ -407,7 +413,7 @@ where
   T: Default + 'static,
 {
   fn default() -> Self {
-    use_ref(Mbs::new(T::default()))
+    use_ref(Source(T::default()))
   }
 }
 
@@ -435,11 +441,11 @@ where
   (signal, SignalSetter(signal))
 }
 
-pub fn use_ref<T>(value: Mbs<T>) -> RefSignal<T>
+pub fn use_ref<T>(value: impl Into<MaybeSignal<T>>) -> RefSignal<T>
 where
   T: 'static,
 {
-  let (signal, signal_setter) = use_signal(value);
+  let (signal, signal_setter) = use_signal(value.into());
   RefSignal(signal, signal_setter)
 }
 
