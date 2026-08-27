@@ -393,6 +393,15 @@ impl<E> Clone for Event<E> {
 
 impl<E> Copy for Event<E> {}
 
+impl<E> Default for Event<E>
+where
+  E: EventType,
+{
+  fn default() -> Self {
+    Self::new()
+  }
+}
+
 impl<E> From<Event<E>> for JsValue
 where
   E: 'static,

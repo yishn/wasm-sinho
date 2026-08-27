@@ -403,6 +403,15 @@ impl<T> Debug for RefSignal<T> {
   }
 }
 
+impl<T> Default for RefSignal<T>
+where
+  T: Default + 'static,
+{
+  fn default() -> Self {
+    use_ref(Mbs::new(T::default()))
+  }
+}
+
 impl<T> PartialEq for RefSignal<T> {
   fn eq(&self, other: &Self) -> bool {
     self.0 == other.0

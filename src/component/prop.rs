@@ -1,18 +1,18 @@
-use super::{Event, Setup, event::CustomEvent};
+use super::Setup;
 use crate::{
   Mbs,
   scope::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
   use_ref, use_signal,
 };
 use js_sys::{
-  Array, Boolean, Function, JsGeneric, JsNullable, JsString, Number, Object,
+  Boolean, Function, JsGeneric, JsNullable, JsString, Number, Object,
 };
-use std::{fmt::Debug, marker::PhantomData, ops::Deref};
+use std::{fmt::Debug, marker::PhantomData};
 use wasm_bindgen::{
-  JsCast, JsError, JsValue, UnwrapThrowExt,
-  prelude::{Closure, wasm_bindgen},
+  JsCast, JsValue, UnwrapThrowExt,
+  prelude::wasm_bindgen,
 };
-use web_sys::{HtmlElement, console};
+use web_sys::HtmlElement;
 
 #[wasm_bindgen(module = "/src/component/prop.js")]
 extern "C" {
@@ -405,9 +405,18 @@ impl<T, J> Clone for Prop<T, J> {
   }
 }
 
+impl<T> Default for Prop<T>
+where
+  T: Default + 'static,
+{
+  fn default() -> Self {
+    Self::new(T::default())
+  }
+}
+
 impl<T, J> Copy for Prop<T, J> {}
 
-pub trait Props: Default + Copy {
+pub trait Props: Default + Copy + 'static {
   fn describe(&self) -> Vec<Box<dyn Setup>>;
 
   fn setup(&self, html_element: &HtmlElement) {
@@ -415,40 +424,4 @@ pub trait Props: Default + Copy {
       entry.setup(html_element);
     }
   }
-}
-
-#[wasm_bindgen(start)]
-fn start() {
-  use crate::Props;
-
-  struct Person;
-
-  #[derive(Props, Debug, Clone, Copy)]
-  struct Counter {
-    greeting: Prop<String>,
-    count: Prop<(i32, i32)>,
-    person: Prop<Person>,
-    on_change: Event<CustomEvent<Number>>,
-  }
-
-  impl Default for Counter {
-    fn default() -> Self {
-      Self {
-        greeting: Prop::new("Hello".into()).default_js_conversion().finish(),
-        count: Prop::new((0, 0))
-          .js_conversion::<Number>(
-            |value| value.clone().as_f64().map(|x| (x as i32, 0)).ok_or(value),
-            |value| (value.0 - value.1).into(),
-          )
-          .default_attribute("count")
-          .finish(),
-        person: Prop::new(Person).finish(),
-        on_change: Event::new().finish(),
-      }
-    }
-  }
-
-  let counter = Counter::default();
-
-  console::log_1(&format!("{:#?}", counter).into());
 }
