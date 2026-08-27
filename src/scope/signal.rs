@@ -274,6 +274,20 @@ where
     self.0.inner.write().value = Box::new(value);
   }
 
+  pub fn set_eq(&self, value: T)
+  where
+    T: PartialEq,
+  {
+    let signal_ref = self.0.inner.read();
+    let current_value = signal_ref.value.downcast_ref::<T>().unwrap_throw();
+
+    if &value != current_value {
+      self.set(value);
+    } else {
+      self.set_silently(value);
+    }
+  }
+
   pub fn update_mut(&self, f: impl FnOnce(&mut T) + 'static) {
     self.update_mut_silently(f);
     self.queue(None::<fn()>);
@@ -290,27 +304,21 @@ where
   }
 
   pub fn update(&self, f: impl FnOnce(&T) -> T + 'static) {
-    let value = f(self
-      .0
-      .inner
-      .write()
-      .value
-      .downcast_mut::<T>()
-      .unwrap_throw());
-
+    let value = f(self.0.inner.read().value.downcast_ref::<T>().unwrap_throw());
     self.set(value);
   }
 
   pub fn update_silently(&self, f: impl FnOnce(&T) -> T + 'static) {
-    let value = f(self
-      .0
-      .inner
-      .write()
-      .value
-      .downcast_mut::<T>()
-      .unwrap_throw());
-
+    let value = f(self.0.inner.read().value.downcast_ref::<T>().unwrap_throw());
     self.set_silently(value);
+  }
+
+  pub fn update_eq(&self, f: impl FnOnce(&T) -> T + 'static)
+  where
+    T: PartialEq,
+  {
+    let value = f(self.0.inner.read().value.downcast_ref::<T>().unwrap_throw());
+    self.set_eq(value);
   }
 
   pub(crate) fn transmute<U>(&self) -> SignalSetter<U> {
@@ -335,6 +343,31 @@ impl<T> Copy for SignalSetter<T> {}
 pub enum MaybeSignal<T> {
   Source(T),
   Signal(Box<dyn SignalLike<Target = T>>),
+}
+
+impl<T> Debug for MaybeSignal<T>
+where
+  T: Debug + 'static,
+{
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    match self {
+      Self::Source(x) => f.debug_tuple("Source").field(x).finish(),
+      Self::Signal(x) => f.debug_tuple("Signal").field(&*x.get()).finish(),
+    }
+  }
+}
+
+impl<T> PartialEq for MaybeSignal<T>
+where
+  T: PartialEq + 'static,
+{
+  fn eq(&self, other: &Self) -> bool {
+    match (self, other) {
+      (Self::Source(x), Self::Source(y)) => x == y,
+      (Self::Signal(x), Self::Signal(y)) => &*x.get() == &*y.get(),
+      _ => false,
+    }
+  }
 }
 
 impl<S, T> From<S> for MaybeSignal<T>
@@ -371,6 +404,13 @@ where
 
   pub fn set_silently(&self, value: impl Into<MaybeSignal<T>>) {
     self.1.set_silently(value.into());
+  }
+
+  pub fn set_eq(&self, value: impl Into<MaybeSignal<T>>)
+  where
+    T: PartialEq,
+  {
+    self.1.set_eq(value.into());
   }
 }
 
