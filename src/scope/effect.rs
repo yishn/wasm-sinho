@@ -1,8 +1,9 @@
 use super::{
-  GLOBAL_STATE, Global, Scope, ScopeId, Signal, SignalLike, Unknown, use_batch,
+  GLOBAL_STATE, Scope, ScopeId, Signal, SignalLike, Unknown, use_batch,
 };
 use generational_box::GenerationalBox;
 use std::fmt::Debug;
+use crate::global::Global;
 
 pub trait Deps {
   fn track(&self);

@@ -1,6 +1,4 @@
-use super::{
-  Effect, GLOBAL_STATE, Global, Scope, use_batch, use_priority_effect,
-};
+use super::{Effect, GLOBAL_STATE, Scope, use_batch, use_priority_effect};
 use generational_box::{GenerationalBox, GenerationalRef};
 use std::{
   any::Any,
@@ -11,6 +9,7 @@ use std::{
   rc::Rc,
 };
 use wasm_bindgen::UnwrapThrowExt;
+use crate::global::Global;
 
 #[non_exhaustive]
 pub enum SignalRef<T>

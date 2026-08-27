@@ -1,4 +1,5 @@
 use super::Effect;
+use crate::global::Global;
 use generational_box::Owner;
 use std::{
   cell::RefCell, collections::HashMap, fmt::Debug, mem::ManuallyDrop,
@@ -73,30 +74,6 @@ pub(super) static SCOPES: &'static LocalKey<RefCell<HashMap<ScopeId, Scope>>> =
   &_SCOPES;
 pub(super) static GLOBAL_STATE: &'static LocalKey<RefCell<GlobalState>> =
   &_GLOBAL_STATE;
-
-pub(super) struct Global;
-
-impl Global {
-  pub(super) fn with<T, U>(
-    var: &'static LocalKey<RefCell<T>>,
-    f: impl FnOnce(&T) -> U,
-  ) -> U {
-    var.with(|state| {
-      let state = state.borrow();
-      f(&state)
-    })
-  }
-
-  pub(super) fn with_mut<T, U>(
-    var: &'static LocalKey<RefCell<T>>,
-    f: impl FnOnce(&mut T) -> U,
-  ) -> U {
-    var.with(|state| {
-      let mut state = state.borrow_mut();
-      f(&mut state)
-    })
-  }
-}
 
 pub(super) struct Scope {
   pub(super) id: ScopeId,

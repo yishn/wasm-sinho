@@ -1,7 +1,9 @@
 extern crate self as sinho;
 
 pub mod component;
+pub mod renderer;
 pub mod scope;
+mod global;
 
 pub use component::{
   CustomEvent, CustomEventOpts, Event, Prop, PropAttribute, Props, RustEvent,
