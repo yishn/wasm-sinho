@@ -1,7 +1,8 @@
 extern crate self as sinho;
 
-pub mod component;
 mod global;
+
+pub mod component;
 pub mod renderer;
 pub mod scope;
 
