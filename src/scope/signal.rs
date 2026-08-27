@@ -340,77 +340,33 @@ impl<T> Clone for SignalSetter<T> {
 
 impl<T> Copy for SignalSetter<T> {}
 
-pub enum MaybeSignal<T> {
-  Source(T),
-  Signal(Box<dyn SignalLike<Target = T>>),
-}
-
-impl<T> Debug for MaybeSignal<T>
+#[allow(non_snake_case)]
+pub fn Source<T>(value: T) -> impl SignalLike<Target = T> + Clone + 'static
 where
-  T: Debug + 'static,
+  T: 'static,
 {
-  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    match self {
-      Self::Source(x) => f.debug_tuple("Source").field(x).finish(),
-      Self::Signal(x) => f.debug_tuple("Signal").field(&*x.get()).finish(),
-    }
-  }
+  Rc::new(value)
 }
 
-impl<T> PartialEq for MaybeSignal<T>
-where
-  T: PartialEq + 'static,
-{
-  fn eq(&self, other: &Self) -> bool {
-    match (self, other) {
-      (Self::Source(x), Self::Source(y)) => x == y,
-      (Self::Signal(x), Self::Signal(y)) => &*x.get() == &*y.get(),
-      _ => false,
-    }
-  }
-}
-
-impl<S, T> From<S> for MaybeSignal<T>
-where
-  S: SignalLike<Target = T> + 'static,
-{
-  fn from(value: S) -> Self {
-    Self::Signal(Box::new(value))
-  }
-}
-
-#[derive(Debug, Clone, Copy, Default, Hash, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Source<T>(pub T);
-
-impl<T> From<Source<T>> for MaybeSignal<T> {
-  fn from(value: Source<T>) -> Self {
-    Self::Source(value.0)
-  }
-}
-
-pub struct RefSignal<T>(Signal<MaybeSignal<T>>, SignalSetter<MaybeSignal<T>>);
+pub struct RefSignal<T>(
+  Signal<Box<dyn SignalLike<Target = T>>>,
+  SignalSetter<Box<dyn SignalLike<Target = T>>>,
+);
 
 impl<T> RefSignal<T>
 where
   T: 'static,
 {
-  pub fn force_set(&self, value: impl Into<MaybeSignal<T>>) {
-    self.1.force_set(value.into());
+  pub fn force_set(&self, value: impl SignalLike<Target = T> + 'static) {
+    self.1.force_set(Box::new(value));
   }
 
-  pub fn set(&self, value: impl Into<MaybeSignal<T>>) {
-    self.1.set(value.into());
+  pub fn set(&self, value: impl SignalLike<Target = T> + 'static) {
+    self.1.set(Box::new(value));
   }
 
-  pub fn set_silently(&self, value: impl Into<MaybeSignal<T>>) {
-    self.1.set_silently(value.into());
-  }
-
-  pub fn set_eq(&self, value: impl Into<MaybeSignal<T>>)
-  where
-    T: PartialEq,
-  {
-    self.1.set_eq(value.into());
+  pub fn set_silently(&self, value: impl SignalLike<Target = T> + 'static) {
+    self.1.set_silently(Box::new(value));
   }
 }
 
@@ -421,24 +377,7 @@ where
   type Target = T;
 
   fn get(&self) -> SignalRef<Self::Target> {
-    match &*self.0.get() {
-      MaybeSignal::Signal(signal_like) => signal_like.get(),
-      MaybeSignal::Source(_) => {
-        SignalRef::GenRef(self.0.inner.read().map(|r| {
-          Ref::map(r, |inner| {
-            inner
-              .value
-              .downcast_ref::<MaybeSignal<T>>()
-              .map(|value| match value {
-                // Mbs::Source variant
-                MaybeSignal::Source(value) => value,
-                _ => unreachable!(),
-              })
-              .unwrap_throw()
-          })
-        }))
-      }
-    }
+    self.0.get().get()
   }
 }
 
@@ -481,11 +420,12 @@ where
   (signal, SignalSetter(signal))
 }
 
-pub fn use_ref<T>(value: impl Into<MaybeSignal<T>>) -> RefSignal<T>
+pub fn use_ref<T>(value: impl SignalLike<Target = T> + 'static) -> RefSignal<T>
 where
   T: 'static,
 {
-  let (signal, signal_setter) = use_signal(value.into());
+  let (signal, signal_setter) =
+    use_signal(Box::new(value) as Box<dyn SignalLike<Target = T>>);
   RefSignal(signal, signal_setter)
 }
 

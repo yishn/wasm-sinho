@@ -1,6 +1,6 @@
 use super::Setup;
 use crate::{
-  MaybeSignal, Source,
+  Source,
   scope::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
   use_ref, use_signal,
 };
@@ -294,7 +294,7 @@ where
     }
   }
 
-  pub fn set(&self, value: impl Into<MaybeSignal<T>>) {
+  pub fn set(&self, value: impl SignalLike<Target = T> + 'static) {
     self.value.force_set(value);
   }
 }
