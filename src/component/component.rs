@@ -3,12 +3,9 @@ use crate::{
   renderer::IntoTemplate,
   scope::{ScopeHandle, use_subscope},
 };
-use js_sys::{Array, Function};
+use js_sys::Array;
 use std::{any::type_name, cell::RefCell};
-use wasm_bindgen::{
-  JsCast, JsValue, UnwrapThrowExt,
-  prelude::{Closure, wasm_bindgen},
-};
+use wasm_bindgen::{JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
 use web_sys::HtmlElement;
 
 #[wasm_bindgen(module = "/src/component/component.js")]
@@ -39,12 +36,11 @@ where
 {
   let component = RefCell::new(None);
   let mut on_setup = Some(|html_element| {
-    let (_component, handle) = use_subscope(|| {
-      let component = f();
-      component.setup(&html_element);
-      component
+    let (_, handle) = use_subscope(|| {
+      let c = f();
+      c.setup(&html_element);
+      *component.borrow_mut() = Some(c);
     });
-    *component.borrow_mut() = Some(_component);
 
     ComponentHandle(handle)
   });

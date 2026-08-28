@@ -1,6 +1,6 @@
 use super::{Event, EventType, Prop};
 use crate::{Source, scope::SignalLike, use_effect_with_deps};
-use js_sys::{Function, JsString};
+use js_sys::{Function, JsOption, JsString};
 use std::ops::Deref;
 use wasm_bindgen::{
   JsCast, JsError, JsValue, UnwrapThrowExt,
@@ -80,18 +80,24 @@ where
         Err(JsError::new("cannot get prop"))
       }
     });
-    let set =
-      Closure::<dyn Fn(JsValue) -> Result<(), JsError>>::own(move |x| {
+    let set = Closure::<dyn Fn(JsOption<JsValue>) -> Result<(), JsError>>::own(
+      move |x: JsOption<JsValue>| {
         if let Some(from_js) = prop.from_js.peek().deref() {
-          prop.set(Source(
-            from_js(x).map_err(|_| JsError::new("type mismatch"))?,
-          ));
+          match x.into_option() {
+            Some(x) => {
+              prop.set(Source(
+                from_js(x).map_err(|_| JsError::new("type mismatch"))?,
+              ));
+            }
+            None => prop.set(prop.default_value),
+          }
         } else {
           return Err(JsError::new("cannot set prop"));
         }
 
         Ok(())
-      });
+      },
+    );
 
     define_property(
       html_element,

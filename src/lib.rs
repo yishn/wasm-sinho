@@ -7,7 +7,8 @@ pub mod renderer;
 pub mod scope;
 
 pub use component::{
-  CustomEvent, CustomEventOpts, Event, Prop, PropAttribute, Props, RustEvent,
+  Component, CustomEvent, CustomEventOpts, Event, Prop, PropAttribute, Props,
+  RustEvent,
 };
 pub use scope::{
   Source, flush_batch, use_batch, use_effect, use_effect_with_deps, use_memo,

@@ -212,6 +212,7 @@ impl<T, J> Debug for PropAttribute<T, J> {
 
 pub struct Prop<T, J = ()> {
   pub(super) js_name: RefSignal<Option<JsString>>,
+  pub(super) default_value: RefSignal<T>,
   pub(super) value: RefSignal<T>,
   pub(super) from_js:
     RefSignal<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>,
@@ -228,20 +229,17 @@ where
   T: 'static,
 {
   pub fn new(default_value: T) -> Self {
-    let value = use_ref(Source(default_value));
-    let js_name = use_ref(Source(None));
-    let from_js = use_ref::<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>(
-      Source(None),
-    );
-    let to_js = use_ref::<Option<Box<dyn Fn(&T) -> JsValue>>>(Source(None));
-    let attr = use_signal(None);
+    let default_value = use_ref(Source(default_value));
 
     Self {
-      value,
-      js_name,
-      from_js,
-      to_js,
-      attr,
+      default_value,
+      value: use_ref(default_value),
+      js_name: use_ref(Source(None)),
+      from_js: use_ref::<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>(
+        Source(None),
+      ),
+      to_js: use_ref::<Option<Box<dyn Fn(&T) -> JsValue>>>(Source(None)),
+      attr: use_signal(None),
       phantom: PhantomData,
     }
   }
@@ -259,6 +257,7 @@ where
     )));
 
     Prop {
+      default_value: self.default_value,
       value: self.value,
       js_name: self.js_name,
       from_js: self.from_js,
@@ -285,6 +284,7 @@ where
     )));
 
     Prop {
+      default_value: self.default_value,
       value: self.value,
       js_name: self.js_name,
       from_js: self.from_js,
@@ -297,6 +297,10 @@ where
   pub fn set(&self, value: impl SignalLike<Target = T> + 'static) {
     self.value.force_set(value);
   }
+
+  pub fn set_default(&self) {
+    self.value.force_set(self.default_value);
+  }
 }
 
 impl<T, J> Prop<T, J> {
@@ -307,6 +311,7 @@ impl<T, J> Prop<T, J> {
 
   pub fn finish(self) -> Prop<T> {
     Prop {
+      default_value: self.default_value,
       value: self.value,
       js_name: self.js_name,
       from_js: self.from_js,
@@ -394,6 +399,7 @@ impl<T, J> Debug for Prop<T, J> {
 impl<T, J> Clone for Prop<T, J> {
   fn clone(&self) -> Self {
     Self {
+      default_value: self.default_value.clone(),
       value: self.value.clone(),
       js_name: self.js_name.clone(),
       from_js: self.from_js.clone(),
