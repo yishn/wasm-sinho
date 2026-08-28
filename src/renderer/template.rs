@@ -1,4 +1,4 @@
-use web_sys::{HtmlElement, Node};
+use web_sys::Node;
 
 pub enum Template {
   Fragment(Vec<Template>),
@@ -6,12 +6,11 @@ pub enum Template {
 }
 
 impl Template {
-  pub fn build(self, html_element: &HtmlElement) -> Vec<Node> {
+  pub fn build(self) -> Vec<Node> {
     match self {
-      Template::Fragment(templates) => templates
-        .into_iter()
-        .flat_map(|t| t.build(html_element))
-        .collect(),
+      Template::Fragment(templates) => {
+        templates.into_iter().flat_map(|t| t.build()).collect()
+      }
       Template::Node(f) => vec![f()],
     }
   }
