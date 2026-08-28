@@ -177,6 +177,9 @@ impl Drop for Scope {
   }
 }
 
+/// A handle that keeps a child reactive scope alive.
+///
+/// Dropping the handle disposes the scope, its child scopes, and its effects.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ScopeHandle(ScopeId);
 
@@ -186,6 +189,9 @@ impl Drop for ScopeHandle {
   }
 }
 
+/// Flushes queued signal updates and effects in the active batch.
+///
+/// This is normally called automatically at the end of [`use_batch`].
 pub fn flush_batch() {
   while Global::with(GLOBAL_STATE, |s| {
     s.curr_batch
@@ -239,6 +245,9 @@ pub fn flush_batch() {
   }
 }
 
+/// Runs `f` as a batch, coalescing its signal updates and effect executions.
+///
+/// Nested batches participate in the enclosing batch.
 pub fn use_batch<F, T>(f: F) -> T
 where
   F: FnOnce() -> T,
@@ -267,6 +276,10 @@ where
   result
 }
 
+/// Runs `f` in a new child scope and returns its result and lifetime handle.
+///
+/// Drop the returned [`ScopeHandle`] to dispose effects, signals, and nested
+/// scopes created while `f` runs.
 pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, ScopeHandle) {
   let (
     prev_batch,

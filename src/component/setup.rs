@@ -39,6 +39,7 @@ extern "C" {
   );
 }
 
+#[doc(hidden)]
 pub trait Setup {
   fn set_default_name(&self, rust_name: &JsString);
 

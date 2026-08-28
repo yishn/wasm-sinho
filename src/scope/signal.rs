@@ -11,12 +11,15 @@ use std::{
 };
 use wasm_bindgen::UnwrapThrowExt;
 
+/// A borrowed value read from a [`SignalLike`] source.
 #[non_exhaustive]
 pub enum SignalRef<T>
 where
   T: ?Sized + 'static,
 {
+  /// A value owned by a reference-counted source.
   Owned(Rc<dyn Any>, Box<dyn Fn(&dyn Any) -> &T>),
+  /// A value borrowed from a generational signal allocation.
   GenRef(GenerationalRef<Ref<'static, T>>),
 }
 
@@ -28,7 +31,7 @@ where
 
   fn deref(&self) -> &Self::Target {
     match self {
-      SignalRef::Owned(source, f) => f(source),
+      SignalRef::Owned(source, f) => f(&**source),
       SignalRef::GenRef(gen_ref) => &gen_ref,
     }
   }
@@ -52,11 +55,18 @@ where
   }
 }
 
+/// A readable reactive value.
+///
+/// Calling [`get`](Self::get) while an effect runs records this source as an
+/// automatic dependency.
 pub trait SignalLike {
+  /// The value exposed by this source.
   type Target: ?Sized + 'static;
 
+  /// Reads the current value and tracks it for the current effect.
   fn get(&self) -> SignalRef<Self::Target>;
 
+  /// Reads the current value without recording an effect dependency.
   fn peek(&self) -> SignalRef<Self::Target> {
     let prev_untracked = Global::with_mut(GLOBAL_STATE, |s| {
       std::mem::replace(&mut s.curr_untracked, true)
@@ -71,6 +81,7 @@ pub trait SignalLike {
     result
   }
 
+  /// Creates a source that exposes a reference derived from this source.
   fn map<F, T>(self, f: F) -> SignalMap<Self, F>
   where
     Self: Sized,
@@ -110,6 +121,7 @@ where
   }
 }
 
+/// A [`SignalLike`] source mapped through a reference-preserving function.
 #[derive(Debug, Clone, Copy)]
 pub struct SignalMap<S, F> {
   source: S,
@@ -155,6 +167,10 @@ impl Debug for SignalInner {
 #[derive(Debug, Clone, Copy, Default, Hash)]
 pub(super) struct Unknown;
 
+/// A reactive value owned by the current scope.
+///
+/// Read it through [`SignalLike::get`] or [`SignalLike::peek`], and mutate it
+/// through the paired [`SignalSetter`] returned by [`use_signal`].
 pub struct Signal<T> {
   pub(super) inner: GenerationalBox<SignalInner>,
   phantom: PhantomData<T>,
@@ -231,6 +247,7 @@ impl<T> Clone for Signal<T> {
 
 impl<T> Copy for Signal<T> {}
 
+/// The write handle paired with a [`Signal`].
 pub struct SignalSetter<T>(pub(super) Signal<T>);
 
 impl<T> SignalSetter<T>
@@ -260,20 +277,24 @@ where
     }
   }
 
+  /// Replaces the value and always notifies dependent effects.
   pub fn force_set(&self, value: T) {
     self.set_silently(value);
     self.queue(None::<fn()>);
   }
 
+  /// Queues replacement of the value and notifies dependent effects.
   pub fn set(&self, value: T) {
     let signal = self.0;
     self.queue(Some(move || signal.inner.write().value = Box::new(value)));
   }
 
+  /// Replaces the value without notifying dependent effects.
   pub fn set_silently(&self, value: T) {
     self.0.inner.write().value = Box::new(value);
   }
 
+  /// Replaces the value, notifying dependents only when it differs.
   pub fn set_eq(&self, value: T)
   where
     T: PartialEq,
@@ -288,11 +309,13 @@ where
     }
   }
 
+  /// Mutates the value in place and notifies dependent effects.
   pub fn update_mut(&self, f: impl FnOnce(&mut T) + 'static) {
     self.update_mut_silently(f);
     self.queue(None::<fn()>);
   }
 
+  /// Mutates the value in place without notifying dependent effects.
   pub fn update_mut_silently(&self, f: impl FnOnce(&mut T) + 'static) {
     f(self
       .0
@@ -303,16 +326,19 @@ where
       .unwrap_throw());
   }
 
+  /// Replaces the value with the result of `f` and notifies dependents.
   pub fn update(&self, f: impl FnOnce(&T) -> T + 'static) {
     let value = f(self.0.inner.read().value.downcast_ref::<T>().unwrap_throw());
     self.set(value);
   }
 
+  /// Replaces the value with the result of `f` without notifying dependents.
   pub fn update_silently(&self, f: impl FnOnce(&T) -> T + 'static) {
     let value = f(self.0.inner.read().value.downcast_ref::<T>().unwrap_throw());
     self.set_silently(value);
   }
 
+  /// Replaces the value with the result of `f`, notifying only on a change.
   pub fn update_eq(&self, f: impl FnOnce(&T) -> T + 'static)
   where
     T: PartialEq,
@@ -341,6 +367,7 @@ impl<T> Clone for SignalSetter<T> {
 impl<T> Copy for SignalSetter<T> {}
 
 #[allow(non_snake_case)]
+/// Creates a non-reactive source that implements [`SignalLike`].
 pub fn Source<T>(value: T) -> impl SignalLike<Target = T> + Clone + 'static
 where
   T: 'static,
@@ -348,6 +375,7 @@ where
   Rc::new(value)
 }
 
+/// A signal whose source can be replaced with another [`SignalLike`] value.
 pub struct RefSignal<T>(
   Signal<Box<dyn SignalLike<Target = T>>>,
   SignalSetter<Box<dyn SignalLike<Target = T>>>,
@@ -357,14 +385,17 @@ impl<T> RefSignal<T>
 where
   T: 'static,
 {
+  /// Replaces the source and always notifies dependent effects.
   pub fn force_set(&self, value: impl SignalLike<Target = T> + 'static) {
     self.1.force_set(Box::new(value));
   }
 
+  /// Replaces the source and notifies dependent effects.
   pub fn set(&self, value: impl SignalLike<Target = T> + 'static) {
     self.1.set(Box::new(value));
   }
 
+  /// Replaces the source without notifying dependent effects.
   pub fn set_silently(&self, value: impl SignalLike<Target = T> + 'static) {
     self.1.set_silently(Box::new(value));
   }
@@ -412,6 +443,7 @@ impl<T> Clone for RefSignal<T> {
 
 impl<T> Copy for RefSignal<T> {}
 
+/// Creates a reactive signal and its setter in the current scope.
 pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
 where
   T: 'static,
@@ -420,6 +452,7 @@ where
   (signal, SignalSetter(signal))
 }
 
+/// Creates a signal whose source can be replaced with another [`SignalLike`] value.
 pub fn use_ref<T>(value: impl SignalLike<Target = T> + 'static) -> RefSignal<T>
 where
   T: 'static,
@@ -429,6 +462,7 @@ where
   RefSignal(signal, signal_setter)
 }
 
+/// Creates a derived signal that updates when values read by `f` change.
 pub fn use_memo<T>(mut f: impl FnMut() -> T + 'static) -> Signal<T>
 where
   T: 'static,

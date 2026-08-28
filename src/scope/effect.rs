@@ -5,7 +5,9 @@ use generational_box::GenerationalBox;
 use std::fmt::Debug;
 use crate::global::Global;
 
+/// A collection of reactive values that an effect explicitly tracks.
 pub trait Deps {
+  /// Reads every dependency so changes to them rerun the current effect.
   fn track(&self);
 }
 
@@ -189,7 +191,13 @@ impl PartialEq for Effect {
 
 impl Eq for Effect {}
 
+/// A value returned by an effect to describe its cleanup action.
+///
+/// Effects may return `()` when no cleanup is needed, a closure to run before
+/// the next execution and when the owning scope is dropped, or an `Option` of
+/// either form.
 pub trait Cleanup {
+  /// Converts this value into the cleanup closure managed by the runtime.
   fn into_closure(self) -> Option<Box<dyn FnOnce()>>;
 }
 
@@ -242,6 +250,11 @@ fn use_effect_inner<C, D>(
   }
 }
 
+/// Registers an effect that automatically tracks signals read by `f`.
+///
+/// The effect runs immediately, reruns after any tracked signal changes, and
+/// is disposed with its owning scope. Its return value can provide cleanup via
+/// [`Cleanup`].
 pub fn use_effect<C>(f: impl FnMut() -> C + 'static)
 where
   C: Cleanup + 'static,
@@ -256,6 +269,10 @@ where
   use_effect_inner(f, true, None::<()>);
 }
 
+/// Registers an effect with an explicit set of tracked dependencies.
+///
+/// Unlike [`use_effect`], signal reads inside `f` are not tracked. Dependencies
+/// supplied through `deps` determine when the effect reruns.
 pub fn use_effect_with_deps<C>(f: impl FnMut() -> C + 'static, deps: impl Deps)
 where
   C: Cleanup + 'static,

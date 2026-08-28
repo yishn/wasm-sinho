@@ -1,3 +1,5 @@
+//! Reactive state primitives and lifecycle-scoped computations.
+
 mod effect;
 mod scope;
 mod signal;
