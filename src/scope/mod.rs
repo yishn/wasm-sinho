@@ -190,4 +190,63 @@ mod tests {
     assert_eq!(&*logs.get(), &vec![0, 1, 2]);
     drop(handle);
   }
+
+  #[test]
+  fn context_basic_read() {
+    let (_, handle) = use_subscope(|| {
+      let ctx = provide_context(Source(42u32), || use_context::<u32>());
+      assert_eq!(*ctx.get(), 42);
+    });
+    drop(handle);
+  }
+
+  #[test]
+  fn context_default_fallback() {
+    let (_, handle) = use_subscope(|| {
+      let ctx = use_context::<u32>();
+      assert_eq!(*ctx.get(), 0);
+    });
+    drop(handle);
+  }
+
+  #[test]
+  fn context_nested_shadowing() {
+    let (_, handle) = use_subscope(|| {
+      provide_context(Source(1u32), || {
+        let outer_ctx = use_context::<u32>();
+        assert_eq!(*outer_ctx.get(), 1);
+
+        provide_context(Source(2u32), || {
+          let inner_ctx = use_context::<u32>();
+          assert_eq!(*inner_ctx.get(), 2);
+        });
+
+        assert_eq!(*outer_ctx.get(), 1);
+      });
+    });
+    drop(handle);
+  }
+
+  #[test]
+  fn context_reactive_update() {
+    let (logs, logs_setter) = use_signal(vec![]);
+
+    let (_, handle) = use_subscope(|| {
+      let (value, set_value) = use_signal(0u32);
+
+      provide_context(value, move || {
+        let ctx = use_context::<u32>();
+
+        use_effect(move || {
+          logs_setter.update_mut(move |logs| logs.push(*ctx.get()));
+        });
+
+        set_value.set(1);
+        set_value.set(2);
+      });
+    });
+
+    assert_eq!(&*logs.get(), &vec![0, 1, 2]);
+    drop(handle);
+  }
 }

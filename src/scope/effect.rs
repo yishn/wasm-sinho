@@ -1,9 +1,10 @@
 use super::{
   GLOBAL_STATE, Scope, ScopeId, Signal, SignalLike, Unknown, use_batch,
 };
+use crate::global::Global;
 use generational_box::GenerationalBox;
 use std::fmt::Debug;
-use crate::global::Global;
+use wasm_bindgen::UnwrapThrowExt;
 
 /// A collection of reactive values that an effect explicitly tracks.
 pub trait Deps {
@@ -278,4 +279,15 @@ where
   C: Cleanup + 'static,
 {
   use_effect_inner(f, false, Some(deps));
+}
+
+/// Registers an effect that runs only once.
+///
+/// The effect runs immediately and is disposed with its owning scope. Its return value can provide cleanup via [`Cleanup`].
+pub fn use_effect_once<C>(f: impl FnOnce() -> C)
+where
+  C: Cleanup + 'static,
+{
+  let mut cleanup = Some(f());
+  use_effect_inner(move || cleanup.take(), false, Some(()));
 }

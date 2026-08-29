@@ -180,14 +180,18 @@ impl<T> Signal<T>
 where
   T: 'static,
 {
-  pub(super) fn new(scope: &Scope, value: T) -> Self {
+  pub(super) fn from_inner(inner: GenerationalBox<SignalInner>) -> Self {
     Self {
-      inner: scope.owner.insert(SignalInner {
-        value: Box::new(value),
-        effects: vec![],
-      }),
+      inner,
       phantom: PhantomData,
     }
+  }
+
+  pub(super) fn new(scope: &Scope, value: T) -> Self {
+    Self::from_inner(scope.owner.insert(SignalInner {
+      value: Box::new(value),
+      effects: vec![],
+    }))
   }
 
   pub(crate) fn transmute<U>(&self) -> Signal<U> {

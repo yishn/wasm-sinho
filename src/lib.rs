@@ -11,6 +11,6 @@ pub use component::{
   RustEvent,
 };
 pub use scope::{
-  Source, flush_batch, use_batch, use_effect, use_effect_with_deps, use_memo,
-  use_ref, use_signal,
+  Source, flush_batch, provide_context, use_batch, use_context, use_effect,
+  use_effect_once, use_effect_with_deps, use_memo, use_ref, use_signal,
 };

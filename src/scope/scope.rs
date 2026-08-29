@@ -1,8 +1,12 @@
-use super::Effect;
+use super::{Effect, RefSignal, SignalLike, Source, use_effect_once, use_ref};
 use crate::global::Global;
 use generational_box::Owner;
 use std::{
-  cell::RefCell, collections::HashMap, fmt::Debug, mem::ManuallyDrop,
+  any::{Any, TypeId},
+  cell::RefCell,
+  collections::HashMap,
+  fmt::Debug,
+  mem::ManuallyDrop,
   thread::LocalKey,
 };
 use wasm_bindgen::UnwrapThrowExt;
@@ -80,6 +84,7 @@ pub(super) struct Scope {
   pub(super) owner: ManuallyDrop<Owner>,
   pub(super) parent: Option<ScopeId>,
   pub(super) subscopes: Vec<ScopeId>,
+  pub(super) contexts: HashMap<TypeId, Box<dyn Any>>,
   pub(super) effects: Vec<Effect>,
 }
 
@@ -89,6 +94,7 @@ impl Debug for Scope {
       .field("id", &self.id)
       .field("parent", &self.parent)
       .field("subscopes", &self.subscopes)
+      .field("contexts", &self.contexts)
       .field("effects", &self.effects)
       .finish()
   }
@@ -101,6 +107,7 @@ impl Scope {
       owner: ManuallyDrop::new(Owner::default()),
       parent,
       subscopes: vec![],
+      contexts: HashMap::new(),
       effects: vec![],
     }
   }
@@ -319,4 +326,75 @@ pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, ScopeHandle) {
   });
 
   (result, ScopeHandle(id))
+}
+
+/// Makes a value of type `T` available to [`use_context`] in all descendant scopes.
+pub fn provide_context<T, U>(
+  value: impl SignalLike<Target = T> + 'static,
+  f: impl FnOnce() -> U + 'static,
+) -> U
+where
+  T: 'static,
+{
+  let signal = use_ref(value);
+
+  let (result, handle) = use_subscope(|| {
+    Scope::with_current_scope_mut(|scope| {
+      scope.contexts.insert(TypeId::of::<T>(), Box::new(signal));
+    });
+
+    f()
+  });
+
+  use_effect_once(|| || drop(handle));
+
+  result
+}
+
+/// Retrieves the nearest context value of type `T` provided by the nearest
+/// [`provide_context`].
+///
+/// If no ancestor scope has provided a value, `T::default()` is returned.
+pub fn use_context<T>() -> impl SignalLike<Target = T> + Copy + 'static
+where
+  T: Default + 'static,
+{
+  let mut scope_id = Global::with(GLOBAL_STATE, |s| s.curr_scope);
+
+  let signal = loop {
+    enum FoundSignal<T> {
+      Found(RefSignal<T>),
+      Continue,
+      NotFound,
+    }
+
+    let found = Scope::with_scope(scope_id, |scope| {
+      if let Some(scope) = scope {
+        if let Some(inner) = scope.contexts.get(&TypeId::of::<T>()) {
+          FoundSignal::Found(
+            inner.downcast_ref::<RefSignal<T>>().unwrap_throw().clone(),
+          )
+        } else if let Some(parent) = scope.parent {
+          scope_id = parent;
+          FoundSignal::Continue
+        } else {
+          FoundSignal::NotFound
+        }
+      } else {
+        FoundSignal::NotFound
+      }
+    });
+
+    match found {
+      FoundSignal::Found(signal) => break signal,
+      FoundSignal::NotFound => break use_ref(Source(T::default())),
+      FoundSignal::Continue => continue,
+    }
+  };
+
+  Scope::with_current_scope_mut(|scope| {
+    scope.contexts.insert(TypeId::of::<T>(), Box::new(signal));
+  });
+
+  signal
 }
