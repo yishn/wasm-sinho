@@ -11,7 +11,7 @@ const components = {};
  * @param {string} name
  * @param {() => Array<Prop | EventProp>} props
  * @param {(el: HTMLElement) => { free: () => void }} onSetup
- * @param {(el: HTMLElement) => { free: () => void }} onMount
+ * @param {(el: HTMLElement, shadowRoot: ShadowRoot) => { free: () => void }} onMount
  */
 function createComponent(name, props, onSetup, onMount) {
   if (!components.hasOwnProperty(name)) {
@@ -37,12 +37,14 @@ function createComponent(name, props, onSetup, onMount) {
       constructor() {
         super();
 
+        this.attachShadow({ mode: "open" });
+
         const handle = onSetup(this);
         this[componentSym].setupHandle = handle;
       }
 
       connectedCallback() {
-        const handle = onMount(this);
+        const handle = onMount(this, this.shadowRoot);
         this[componentSym].mountHandle = handle;
       }
 

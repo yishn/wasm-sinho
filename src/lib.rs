@@ -8,9 +8,8 @@ pub mod scope;
 
 pub use component::{
   Component, CustomEvent, CustomEventOpts, Event, Prop, PropAttribute, Props,
-  RustEvent,
+  RustEvent, use_effect, use_effect_once, use_effect_with_deps,
 };
 pub use scope::{
-  Source, flush_batch, provide_context, use_batch, use_context, use_effect,
-  use_effect_once, use_effect_with_deps, use_memo, use_ref, use_signal,
+  Source, flush_batch, use_batch, use_memo, use_ref, use_signal,
 };
