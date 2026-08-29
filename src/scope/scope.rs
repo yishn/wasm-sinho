@@ -1,4 +1,6 @@
-use super::{Effect, RefSignal, SignalLike, Source, use_effect_once, use_ref};
+use super::{
+  Context, Effect, RefSignal, SignalLike, Source, use_effect_once, use_ref,
+};
 use crate::global::Global;
 use generational_box::Owner;
 use std::{
@@ -355,7 +357,7 @@ where
 /// [`provide_context`].
 ///
 /// If no ancestor scope has provided a value, `T::default()` is returned.
-pub fn use_context<T>() -> impl SignalLike<Target = T> + Copy + 'static
+pub fn use_context<T>() -> Context<T>
 where
   T: Default + 'static,
 {
@@ -396,5 +398,5 @@ where
     scope.contexts.insert(TypeId::of::<T>(), Box::new(signal));
   });
 
-  signal
+  Context(signal)
 }

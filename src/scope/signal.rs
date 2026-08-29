@@ -447,6 +447,41 @@ impl<T> Clone for RefSignal<T> {
 
 impl<T> Copy for RefSignal<T> {}
 
+pub struct Context<T>(pub(super) RefSignal<T>);
+
+impl<T> SignalLike for Context<T>
+where
+  T: 'static,
+{
+  type Target = T;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    self.0.get()
+  }
+}
+
+impl<T> Debug for Context<T> {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_tuple("Context").field(&self.0).finish()
+  }
+}
+
+impl<T> PartialEq for Context<T> {
+  fn eq(&self, other: &Self) -> bool {
+    self.0 == other.0
+  }
+}
+
+impl<T> Eq for Context<T> {}
+
+impl<T> Clone for Context<T> {
+  fn clone(&self) -> Self {
+    Self(self.0.clone())
+  }
+}
+
+impl<T> Copy for Context<T> {}
+
 /// Creates a reactive signal and its setter in the current scope.
 pub fn use_signal<T>(value: T) -> (Signal<T>, SignalSetter<T>)
 where
