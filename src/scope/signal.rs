@@ -326,19 +326,19 @@ where
       .inner
       .write()
       .value
-      .downcast_mut::<T>()
+      .downcast_mut()
       .unwrap_throw());
   }
 
   /// Replaces the value with the result of `f` and notifies dependents.
   pub fn update(&self, f: impl FnOnce(&T) -> T + 'static) {
-    let value = f(self.0.inner.read().value.downcast_ref::<T>().unwrap_throw());
+    let value = f(self.0.inner.read().value.downcast_ref().unwrap_throw());
     self.set(value);
   }
 
   /// Replaces the value with the result of `f` without notifying dependents.
   pub fn update_silently(&self, f: impl FnOnce(&T) -> T + 'static) {
-    let value = f(self.0.inner.read().value.downcast_ref::<T>().unwrap_throw());
+    let value = f(self.0.inner.read().value.downcast_ref().unwrap_throw());
     self.set_silently(value);
   }
 
@@ -347,7 +347,7 @@ where
   where
     T: PartialEq,
   {
-    let value = f(self.0.inner.read().value.downcast_ref::<T>().unwrap_throw());
+    let value = f(self.0.inner.read().value.downcast_ref().unwrap_throw());
     self.set_eq(value);
   }
 

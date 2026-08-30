@@ -91,15 +91,16 @@ where
               // Run mount effects
 
               let mount_effects = use_context::<MountEffects>();
+              let mount_effects = std::mem::take(
+                &mut *mount_effects
+                  .get()
+                  .0
+                  .as_ref()
+                  .unwrap_throw()
+                  .borrow_mut(),
+              );
 
-              for f in mount_effects
-                .get()
-                .0
-                .as_ref()
-                .unwrap_throw()
-                .borrow_mut()
-                .drain(..)
-              {
+              for f in mount_effects {
                 f();
               }
             })
