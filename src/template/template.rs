@@ -26,12 +26,6 @@ impl IntoTemplate for Template {
   }
 }
 
-impl IntoTemplate for Node {
-  fn into_template(self) -> Template {
-    Template::Node(Box::new(move || self))
-  }
-}
-
 macro_rules! impl_into_template_for_tuples {
   (@impl) => {};
   (@impl $( $A:ident ),+) => {

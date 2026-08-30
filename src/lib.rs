@@ -3,7 +3,7 @@ extern crate self as sinho;
 mod global;
 
 pub mod component;
-pub mod renderer;
+pub mod template;
 pub mod scope;
 
 pub use component::{

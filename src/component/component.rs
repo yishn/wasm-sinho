@@ -1,7 +1,7 @@
 use super::Props;
 use crate::{
   Source,
-  renderer::{IntoTemplate, RendererState},
+  template::{IntoTemplate, RendererState},
   scope::{
     Cleanup, Deps, ScopeHandle, SignalLike, provide_context, use_context,
     use_effect as _use_effect, use_effect_once as _use_effect_once,
@@ -34,12 +34,9 @@ pub trait Component: Props {
 struct MountEffects(Option<RefCell<Vec<Box<dyn FnOnce()>>>>);
 
 #[wasm_bindgen]
-#[allow(dead_code)]
 struct ComponentHandle(ScopeHandle);
 
-pub(super) fn create_component<C>(
-  f: impl FnOnce() -> C + 'static,
-) -> HtmlElement
+pub(crate) fn create_html_element<C>(f: impl FnOnce() -> C) -> HtmlElement
 where
   C: Component,
 {
