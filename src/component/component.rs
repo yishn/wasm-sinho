@@ -1,16 +1,19 @@
 use super::Props;
 use crate::{
   Source,
-  template::{IntoTemplate, RendererState},
   scope::{
     Cleanup, Deps, ScopeHandle, SignalLike, provide_context, use_context,
     use_effect as _use_effect, use_effect_once as _use_effect_once,
     use_effect_with_deps as _use_effect_with_deps, use_subscope,
   },
+  template::{IntoTemplate, RendererState},
 };
-use js_sys::Array;
-use std::{any::type_name, cell::RefCell};
-use wasm_bindgen::{JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
+use js_sys::{Array, Function};
+use std::{any::type_name, cell::RefCell, rc::Rc};
+use wasm_bindgen::{
+  JsCast, JsValue, UnwrapThrowExt,
+  prelude::{Closure, wasm_bindgen},
+};
 use web_sys::{HtmlElement, ShadowRoot};
 
 #[wasm_bindgen(module = "/src/component/component.js")]
@@ -18,9 +21,10 @@ extern "C" {
   #[wasm_bindgen(js_name = "createComponent")]
   fn _create_component(
     name: &str,
+    tag_name: &str,
     props: &dyn Fn() -> Array,
     on_setup: &mut dyn FnMut(HtmlElement) -> JsValue,
-    on_mount: &mut dyn FnMut(HtmlElement, ShadowRoot) -> JsValue,
+    on_mount: &Function<fn(HtmlElement, ShadowRoot) -> JsValue>,
   ) -> HtmlElement;
 }
 
@@ -40,7 +44,7 @@ pub(crate) fn create_html_element<C>(f: impl FnOnce() -> C) -> HtmlElement
 where
   C: Component,
 {
-  let component = RefCell::new(None);
+  let component = Rc::new(RefCell::new(None));
   let mut on_setup = Some(|html_element| {
     let (_, handle) = use_subscope(|| {
       let c = f();
@@ -51,8 +55,46 @@ where
     ComponentHandle(handle)
   });
 
+  let component = component.clone();
+  let on_mount = move |html_element: HtmlElement, shadow_root: ShadowRoot| {
+    let (_, handle) = use_subscope(|| {
+      provide_context(
+        Source(RendererState {
+          html_element: Some(html_element.clone()),
+          svg: false,
+          if_conditions: vec![].into(),
+        }),
+        || {
+          provide_context(Source(MountEffects(Some(vec![].into()))), || {
+            let component = component.borrow().unwrap_throw();
+            let template = component.render(&html_element).into_template();
+            let nodes = template.build();
+
+            for node in &nodes {
+              shadow_root.append_child(node).unwrap_throw();
+            }
+
+            // Run mount effects
+
+            let mount_effects = use_context::<MountEffects>();
+            let mount_effects = std::mem::take(
+              &mut *mount_effects.get().0.as_ref().unwrap_throw().borrow_mut(),
+            );
+
+            for f in mount_effects {
+              f();
+            }
+          })
+        },
+      )
+    });
+
+    JsValue::from(ComponentHandle(handle))
+  };
+
   _create_component(
     type_name::<C>(),
+    C::tag_name(),
     &|| {
       let (result, _) = use_subscope(|| {
         C::default()
@@ -65,48 +107,10 @@ where
       result
     },
     &mut |html_element| on_setup.take().unwrap_throw()(html_element).into(),
-    &mut |html_element, shadow_root| {
-      // on_mount
-
-      let (_, handle) = use_subscope(|| {
-        provide_context(
-          Source(RendererState {
-            html_element: Some(html_element.clone()),
-            svg: false,
-            if_conditions: vec![].into(),
-          }),
-          || {
-            provide_context(Source(MountEffects(Some(vec![].into()))), || {
-              let component = component.borrow().unwrap_throw();
-              let template = component.render(&html_element).into_template();
-              let nodes = template.build();
-
-              for node in &nodes {
-                shadow_root.append_child(node).unwrap_throw();
-              }
-
-              // Run mount effects
-
-              let mount_effects = use_context::<MountEffects>();
-              let mount_effects = std::mem::take(
-                &mut *mount_effects
-                  .get()
-                  .0
-                  .as_ref()
-                  .unwrap_throw()
-                  .borrow_mut(),
-              );
-
-              for f in mount_effects {
-                f();
-              }
-            })
-          },
-        )
-      });
-
-      ComponentHandle(handle).into()
-    },
+    Closure::<dyn FnMut(HtmlElement, ShadowRoot) -> JsValue>::own(on_mount)
+      .into_js_value()
+      .dyn_ref()
+      .unwrap_throw(),
   )
 }
 

@@ -3,6 +3,7 @@ mod event;
 mod prop;
 mod setup;
 
+use crate::template::ElementBuilder;
 pub use component::*;
 pub use event::*;
 pub use prop::*;
@@ -12,7 +13,10 @@ pub use sinho_proc_macros::Props;
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 fn start() {
   use crate::Props;
+  use crate::scope::SignalLike;
+  use crate::template::IntoTemplate;
   use js_sys::Number;
+  use web_sys::HtmlElement;
   use web_sys::console;
 
   struct Person;
@@ -42,7 +46,18 @@ fn start() {
     }
   }
 
-  let counter = Counter::default();
+  impl Component for Counter {
+    fn tag_name() -> &'static str {
+      "x-counter"
+    }
 
-  console::log_1(&format!("{:#?}", counter).into());
+    fn render(self, _: &HtmlElement) -> impl IntoTemplate {
+      ElementBuilder::tag("div")
+        .children(("Counter: ", move || self.count.get().0 - self.count.get().1))
+    }
+  }
+
+  let counter = component::create_html_element(|| Counter::default());
+
+  console::log_1(&counter);
 }

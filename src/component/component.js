@@ -13,7 +13,7 @@ const components = {};
  * @param {(el: HTMLElement) => { free: () => void }} onSetup
  * @param {(el: HTMLElement, shadowRoot: ShadowRoot) => { free: () => void }} onMount
  */
-function createComponent(name, props, onSetup, onMount) {
+export function createComponent(name, tagName, props, onSetup, onMount) {
   if (!components.hasOwnProperty(name)) {
     const observedAttributes = [];
     const attributePropMap = new Map();
@@ -61,6 +61,8 @@ function createComponent(name, props, onSetup, onMount) {
         }
       }
     };
+
+    customElements.define(tagName, components[name]);
   }
 
   return new components[name]();

@@ -1,8 +1,11 @@
+use crate::{
+  Source,
+  scope::{SignalLike, use_effect},
+};
 use js_sys::JsString;
+use std::fmt::Display;
 use wasm_bindgen::prelude::wasm_bindgen;
 use web_sys::Node;
-use crate::{Source, scope::{SignalLike, use_effect_once}};
-use std::fmt::Display;
 
 #[wasm_bindgen(module = "/src/template/template.js")]
 extern "C" {
@@ -91,7 +94,7 @@ where
     Template::Node(Box::new(|| {
       let node = create_text_node();
 
-      use_effect_once({
+      use_effect({
         let node = node.clone();
 
         move || {
