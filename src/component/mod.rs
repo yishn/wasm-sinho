@@ -3,7 +3,6 @@ mod event;
 mod prop;
 mod setup;
 
-use crate::Source;
 pub use component::*;
 pub use event::*;
 pub use prop::*;
@@ -13,16 +12,21 @@ pub use sinho_proc_macros::Props;
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 fn start() {
   use crate::Props;
+  use crate::SignalLike;
   use crate::h;
   use crate::template::IntoTemplate;
-  use crate::{Source, use_signal};
+  use crate::use_ref;
+  use crate::use_signal;
+  use wasm_bindgen::JsValue;
   use web_sys::Event;
   use web_sys::HtmlElement;
   use web_sys::console;
 
   #[derive(Props, Debug, Clone, Copy)]
   struct Counter {
+    /// A greeting for the user
     greeting: Prop<String>,
+    /// The count value
     count: Prop<i32>,
   }
 
@@ -61,20 +65,32 @@ fn start() {
 
     fn render(self, _: &HtmlElement) -> impl IntoTemplate {
       let (count, count_setter) = use_signal(0);
+      let counter = use_ref::<Option<web_sys::Node>>(|| None);
+
+      use_effect(move || {
+        console::log_1(
+          &counter
+            .get()
+            .as_ref()
+            .map(|node| node.into())
+            .unwrap_or(JsValue::NULL),
+        );
+      });
 
       (
         h!(
           Counter::default()
-            .greeting(Source("Good morning".into()))
+            .greeting(|| "Good morning".into())
             .count(count)
-        ),
+        )
+        .dom_ref(counter),
         h!(button)
-          .set("type", Source("button".into()))
+          .set("type", || "button".into())
           .on::<Event>("click", move |_| count_setter.update(|n| n + 1))
           .children("Increment"),
         " ",
         h!(button)
-          .set("type", Source("button".into()))
+          .set("type", || "button".into())
           .on::<Event>("click", move |_| count_setter.update(|n| n - 1))
           .children("Decrement"),
       )

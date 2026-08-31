@@ -37,8 +37,13 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
       fields.named.iter().map(|field| {
         let field_name = field.ident.as_ref().expect("named field");
         let field_type = &field.ty;
+        let docs = field
+          .attrs
+          .iter()
+          .filter(|attribute| attribute.path().is_ident("doc"));
 
         quote! {
+          #(#docs)*
           pub fn #field_name(
             self,
             value: impl ::sinho::scope::SignalLike<
@@ -80,7 +85,7 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
       #(#setters)*
     }
 
-    impl #impl_generics ::sinho::Props for #name #type_generics #where_clause {
+    impl #impl_generics ::sinho::component::Props for #name #type_generics #where_clause {
       fn describe(&self) -> Vec<Box<dyn ::sinho::component::Setup>> {
         vec![#(#setups),*]
       }
