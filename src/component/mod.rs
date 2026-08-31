@@ -3,7 +3,6 @@ mod event;
 mod prop;
 mod setup;
 
-use crate::template::ElementBuilder;
 pub use component::*;
 pub use event::*;
 pub use prop::*;
@@ -14,6 +13,7 @@ pub use sinho_proc_macros::Props;
 fn start() {
   use crate::Props;
   use crate::scope::SignalLike;
+  use crate::template::ElementBuilder;
   use crate::template::IntoTemplate;
   use js_sys::Number;
   use web_sys::HtmlElement;
@@ -52,10 +52,13 @@ fn start() {
     }
 
     fn render(self, _: &HtmlElement) -> impl IntoTemplate {
-      ElementBuilder::tag("div")
-        .children(("Counter: ", move || self.count.get().0 - self.count.get().1))
+      ElementBuilder::tag("div").children(("Counter: ", move || {
+        self.count.get().0 - self.count.get().1
+      }))
     }
   }
+
+  Counter::define_component("");
 
   let counter = component::create_html_element(|| Counter::default());
 

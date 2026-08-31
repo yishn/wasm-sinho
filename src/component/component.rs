@@ -18,11 +18,16 @@ use web_sys::{HtmlElement, ShadowRoot};
 
 #[wasm_bindgen(module = "/src/component/component.js")]
 extern "C" {
+  #[wasm_bindgen(js_name = "defineComponent", catch)]
+  fn _define_component(
+    name: &str,
+    tag_name: &str,
+    props: &Array,
+  ) -> Result<JsValue, JsValue>;
+
   #[wasm_bindgen(js_name = "createComponent")]
   fn _create_component(
     name: &str,
-    tag_name: &str,
-    props: &dyn Fn() -> Array,
     on_setup: &mut dyn FnMut(HtmlElement) -> JsValue,
     on_mount: &Function<fn(HtmlElement, ShadowRoot) -> JsValue>,
   ) -> HtmlElement;
@@ -32,6 +37,23 @@ pub trait Component: Props {
   fn tag_name() -> &'static str;
 
   fn render(self, html_element: &HtmlElement) -> impl IntoTemplate;
+
+  fn define_component(prefix: &str) {
+    let (props, _) = use_subscope(|| {
+      Self::default()
+        .describe()
+        .into_iter()
+        .map(|x| x.to_js())
+        .collect::<Array>()
+    });
+
+    _define_component(
+      type_name::<Self>(),
+      &(prefix.to_string() + Self::tag_name()),
+      &props,
+    )
+    .unwrap_throw();
+  }
 }
 
 #[derive(Default)]
@@ -52,7 +74,7 @@ where
       *component.borrow_mut() = Some(c);
     });
 
-    ComponentHandle(handle)
+    JsValue::from(ComponentHandle(handle))
   });
 
   let component = component.clone();
@@ -94,19 +116,7 @@ where
 
   _create_component(
     type_name::<C>(),
-    C::tag_name(),
-    &|| {
-      let (result, _) = use_subscope(|| {
-        C::default()
-          .describe()
-          .into_iter()
-          .map(|x| x.to_js())
-          .collect::<Array>()
-      });
-
-      result
-    },
-    &mut |html_element| on_setup.take().unwrap_throw()(html_element).into(),
+    &mut |el| (on_setup.take().unwrap_throw())(el),
     Closure::<dyn FnMut(HtmlElement, ShadowRoot) -> JsValue>::own(on_mount)
       .into_js_value()
       .dyn_ref()
