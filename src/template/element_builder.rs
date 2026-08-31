@@ -31,7 +31,7 @@ extern "C" {
 
 pub struct ElementBuilder {
   create_element: Box<dyn FnOnce() -> Node>,
-  update_element: Box<dyn FnOnce(&Node)>,
+  element_updaters: Vec<Box<dyn FnOnce(&Node)>>,
   set_prop_heuristic: bool,
 }
 
@@ -44,7 +44,7 @@ impl ElementBuilder {
       create_element: Box::new(move || {
         _create_element(&tag_name, renderer_state.get().svg)
       }),
-      update_element: Box::new(|_| ()),
+      element_updaters: vec![],
       set_prop_heuristic: true,
     }
   }
@@ -57,23 +57,19 @@ impl ElementBuilder {
       create_element: Box::new(move || {
         component::create_html_element(component).into()
       }),
-      update_element: Box::new(|_| ()),
+      element_updaters: vec![],
       set_prop_heuristic: false,
     }
   }
 
   pub fn dom_ref(mut self, dom_ref: RefSignal<Option<Node>>) -> Self {
-    let update_element = self.update_element;
-
-    self.update_element = Box::new(move |node| {
-      update_element(node);
-
+    self.element_updaters.push(Box::new(move |node| {
       use_effect_once(move || {
         dom_ref.set(Source(Some(node.clone())));
 
         move || dom_ref.set(Source(None))
       });
-    });
+    }));
     self
   }
 
@@ -82,19 +78,16 @@ impl ElementBuilder {
     prop: impl Into<JsString>,
     value: impl SignalLike<Target = JsValue> + 'static,
   ) -> Self {
-    let update_element = self.update_element;
     let prop = prop.into();
 
-    self.update_element = Box::new(move |node| {
-      update_element(node);
-
+    self.element_updaters.push(Box::new(move |node| {
       let node = node.clone();
       let prop = prop.clone();
 
       use_effect(move || {
         set_prop(&node, &prop, &*value.get(), self.set_prop_heuristic);
       });
-    });
+    }));
     self
   }
 
@@ -106,12 +99,9 @@ impl ElementBuilder {
   where
     E: FromWasmAbi + AsRef<Event>,
   {
-    let update_element = self.update_element;
     let event = event.into();
 
-    self.update_element = Box::new(move |node| {
-      update_element(node);
-
+    self.element_updaters.push(Box::new(move |node| {
       let node = node.clone();
       let event = event.clone();
 
@@ -125,21 +115,18 @@ impl ElementBuilder {
 
         move || remove_event_listener(&node, &event, &listener)
       });
-    });
+    }));
     self
   }
 
   pub fn children(mut self, children: impl IntoTemplate) -> Self {
     let template = children.into_template();
-    let update_element = self.update_element;
 
-    self.update_element = Box::new(move |node| {
-      update_element(node);
-
+    self.element_updaters.push(Box::new(move |node| {
       for child in template.build() {
         node.append_child(&child).unwrap_throw();
       }
-    });
+    }));
     self
   }
 }
@@ -148,7 +135,11 @@ impl IntoTemplate for ElementBuilder {
   fn into_template(self) -> Template {
     Template::Node(Box::new(move || {
       let node = (self.create_element)();
-      (self.update_element)(&node);
+
+      for update in self.element_updaters {
+        update(&node);
+      }
+
       node
     }))
   }
