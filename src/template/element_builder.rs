@@ -153,7 +153,7 @@ macro_rules! h {
   ($tag:literal) => {
     $crate::template::ElementBuilder::tag($tag)
   };
-  ($expr:expr) => {
-    $crate::template::ElementBuilder::component(move || $expr)
+  ($($tt:tt)*) => {
+    $crate::template::ElementBuilder::component(move || $($tt)*)
   };
 }

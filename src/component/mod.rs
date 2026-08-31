@@ -3,6 +3,7 @@ mod event;
 mod prop;
 mod setup;
 
+use crate::Source;
 pub use component::*;
 pub use event::*;
 pub use prop::*;
@@ -62,17 +63,18 @@ fn start() {
       let (count, count_setter) = use_signal(0);
 
       (
-        h!({
-          let counter = Counter::default();
-          counter.greeting.set(Source("Good morning".into()));
-          counter.count.set(count);
-          counter
-        }),
+        h!(
+          Counter::default()
+            .greeting(Source("Good morning".into()))
+            .count(count)
+        ),
         h!(button)
+          .set("type", Source("button".into()))
           .on::<Event>("click", move |_| count_setter.update(|n| n + 1))
           .children("Increment"),
         " ",
         h!(button)
+          .set("type", Source("button".into()))
           .on::<Event>("click", move |_| count_setter.update(|n| n - 1))
           .children("Decrement"),
       )
