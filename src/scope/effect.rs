@@ -4,7 +4,6 @@ use super::{
 use crate::global::Global;
 use generational_box::GenerationalBox;
 use std::fmt::Debug;
-use wasm_bindgen::UnwrapThrowExt;
 
 /// A collection of reactive values that an effect explicitly tracks.
 pub trait Deps {

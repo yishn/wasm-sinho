@@ -1,3 +1,17 @@
+export function createElement(tagName, svg) {
+  return !svg
+    ? document.createElement(tagName)
+    : document.createElementNS("http://www.w3.org/2000/svg", tagName);
+}
+
+export function addEventListener(node, name, listener) {
+  node.addEventListener(name, listener);
+}
+
+export function removeEventListener(node, name, listener) {
+  node.removeEventListener(name, listener);
+}
+
 /*
  * The following functions are lifted from Preact <https://preactjs.com/> and
  * modified.

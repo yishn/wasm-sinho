@@ -1,14 +1,17 @@
 use super::{Event, EventType, Prop};
-use crate::{Source, scope::SignalLike, use_effect_with_deps};
+use crate::{
+  Source,
+  scope::{SignalLike, use_effect_once},
+};
 use js_sys::{Function, JsOption, JsString};
 use std::ops::Deref;
 use wasm_bindgen::{
   JsCast, JsError, JsValue, UnwrapThrowExt,
   prelude::{Closure, wasm_bindgen},
 };
-use web_sys::HtmlElement;
+use web_sys::{HtmlElement, Node};
 
-#[wasm_bindgen(module = "/src/component/prop.js")]
+#[wasm_bindgen(module = "/src/component/setup.js")]
 extern "C" {
   #[wasm_bindgen(js_name = "snakeCaseToCamelCase")]
   fn snake_case_to_camel_case(input: &JsString) -> JsString;
@@ -26,14 +29,14 @@ extern "C" {
 
   #[wasm_bindgen(js_name = "addEventListener")]
   fn add_event_listener(
-    el: &HtmlElement,
+    el: &Node,
     name: &JsString,
     listener: &Function<fn(JsValue) -> JsValue>,
   );
 
   #[wasm_bindgen(js_name = "removeEventListener")]
   fn remove_event_listener(
-    el: &HtmlElement,
+    el: &Node,
     name: &JsString,
     listener: &Function<fn(JsValue) -> JsValue>,
   );
@@ -129,25 +132,13 @@ where
     let js_name = self.js_name.get().as_ref().unwrap_throw().clone();
     let value = self.value;
 
-    use_effect_with_deps(
-      move || {
-        if let Some(listener) = value.get().as_ref() {
-          let listener = listener.clone();
+    use_effect_once(move || {
+      value.get().as_ref().cloned().map(|listener| {
+        add_event_listener(&html_element, &js_name, &listener);
 
-          add_event_listener(&html_element, &js_name, &listener);
-
-          let html_element = html_element.clone();
-          let js_name = js_name.clone();
-
-          return Some(move || {
-            remove_event_listener(&html_element, &js_name, &listener);
-          });
-        }
-
-        None
-      },
-      (self.value,),
-    );
+        move || remove_event_listener(&html_element, &js_name, &listener)
+      })
+    });
   }
 
   fn to_js(&self) -> JsValue {
