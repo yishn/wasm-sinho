@@ -12,36 +12,27 @@ pub use sinho_proc_macros::Props;
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 fn start() {
   use crate::Props;
-  use crate::scope::SignalLike;
-  use crate::template::ElementBuilder;
+  use crate::h;
   use crate::template::IntoTemplate;
-  use js_sys::Number;
+  use crate::{Source, use_signal};
+  use web_sys::Event;
   use web_sys::HtmlElement;
   use web_sys::console;
-
-  struct Person;
 
   #[derive(Props, Debug, Clone, Copy)]
   struct Counter {
     greeting: Prop<String>,
-    count: Prop<(i32, i32)>,
-    person: Prop<Person>,
-    on_change: Event<CustomEvent<Number>>,
+    count: Prop<i32>,
   }
 
   impl Default for Counter {
     fn default() -> Self {
       Self {
         greeting: Prop::new("Hello".into()).default_js_conversion().finish(),
-        count: Prop::new((0, 0))
-          .js_conversion::<Number>(
-            |value| value.clone().as_f64().map(|x| (x as i32, 0)).ok_or(value),
-            |value| (value.0 - value.1).into(),
-          )
-          .default_attribute("count")
+        count: Prop::new(0)
+          .default_js_conversion()
+          .default_attribute()
           .finish(),
-        person: Prop::new(Person).finish(),
-        on_change: Event::new().finish(),
       }
     }
   }
@@ -52,15 +43,46 @@ fn start() {
     }
 
     fn render(self, _: &HtmlElement) -> impl IntoTemplate {
-      ElementBuilder::tag("div").children(("Counter: ", move || {
-        self.count.get().0 - self.count.get().1
-      }))
+      (
+        h!(h1).children(self.greeting),
+        h!(p).children(("Counter: ", self.count)),
+      )
     }
   }
 
+  #[derive(Props, Debug, Default, Clone, Copy)]
+  struct App;
+
+  impl Component for App {
+    fn tag_name() -> &'static str {
+      "x-app"
+    }
+
+    fn render(self, _: &HtmlElement) -> impl IntoTemplate {
+      let (count, count_setter) = use_signal(0);
+
+      (
+        h!({
+          let counter = Counter::default();
+          counter.greeting.set(Source("Good morning".into()));
+          counter.count.set(count);
+          counter
+        }),
+        h!(button)
+          .on::<Event>("click", move |_| count_setter.update(|n| n + 1))
+          .children("Increment"),
+        " ",
+        h!(button)
+          .on::<Event>("click", move |_| count_setter.update(|n| n - 1))
+          .children("Decrement"),
+      )
+    }
+  }
+
+  App::define_component("");
   Counter::define_component("");
 
-  let counter = component::create_html_element(|| Counter::default());
+  let app = component::create_html_element(|| App);
 
-  console::log_1(&counter);
+  console::log_1(&app);
 }

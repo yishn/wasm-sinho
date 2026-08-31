@@ -32,20 +32,6 @@ impl Template {
   }
 }
 
-impl IntoIterator for Template {
-  type Item = Box<dyn FnOnce() -> Node>;
-  type IntoIter = Box<dyn Iterator<Item = Box<dyn FnOnce() -> Node>>>;
-
-  fn into_iter(self) -> Self::IntoIter {
-    match self {
-      Template::Fragment(list) => {
-        Box::new(list.into_iter().flat_map(|template| template.into_iter()))
-      }
-      Template::Node(f) => Box::new(Some(f).into_iter()),
-    }
-  }
-}
-
 pub trait IntoTemplate {
   fn into_template(self) -> Template;
 }
@@ -53,6 +39,12 @@ pub trait IntoTemplate {
 impl IntoTemplate for Template {
   fn into_template(self) -> Template {
     self
+  }
+}
+
+impl IntoTemplate for () {
+  fn into_template(self) -> Template {
+    Template::Fragment(vec![])
   }
 }
 

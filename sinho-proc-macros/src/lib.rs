@@ -11,16 +11,9 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
 
   let fields = match &input.data {
     Data::Struct(data) => match &data.fields {
-      Fields::Named(fields) => fields,
+      Fields::Named(fields) => Some(fields),
+      Fields::Unit => None,
       Fields::Unnamed(_) => {
-        return syn::Error::new_spanned(
-          name,
-          "Props can only be derived for structs with named fields",
-        )
-        .into_compile_error()
-        .into();
-      }
-      Fields::Unit => {
         return syn::Error::new_spanned(
           name,
           "Props can only be derived for structs with named fields",
@@ -39,21 +32,26 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
     }
   };
 
-  let setups = fields.named.iter().map(|field| {
-    let field_name = field.ident.as_ref().expect("named field");
-    let rust_name = field_name.to_string();
+  let setups = fields
+    .map(|fields| {
+      fields.named.iter().map(|field| {
+        let field_name = field.ident.as_ref().expect("named field");
+        let rust_name = field_name.to_string();
 
-    quote! {
-      {
-        let setup = Box::new(self.#field_name);
-        ::sinho::component::Setup::set_default_name(
-          setup.as_ref(),
-          &From::from(#rust_name),
-        );
-        setup
-      }
-    }
-  });
+        quote! {
+          {
+            let setup = Box::new(self.#field_name);
+            ::sinho::component::Setup::set_default_name(
+              setup.as_ref(),
+              &From::from(#rust_name),
+            );
+            setup
+          }
+        }
+      })
+    })
+    .into_iter()
+    .flatten();
 
   quote! {
     impl #impl_generics ::sinho::Props for #name #type_generics #where_clause {

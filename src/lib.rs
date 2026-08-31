@@ -13,3 +13,4 @@ pub use component::{
 pub use scope::{
   Source, flush_batch, use_batch, use_memo, use_ref, use_signal,
 };
+pub use template::*;

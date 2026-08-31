@@ -130,11 +130,14 @@ impl ElementBuilder {
   }
 
   pub fn children(mut self, children: impl IntoTemplate) -> Self {
-    let children = children.into_template();
+    let template = children.into_template();
+    let update_element = self.update_element;
 
     self.update_element = Box::new(move |node| {
-      for child in children {
-        node.append_child(&child()).unwrap_throw();
+      update_element(node);
+
+      for child in template.build() {
+        node.append_child(&child).unwrap_throw();
       }
     });
     self
@@ -149,4 +152,17 @@ impl IntoTemplate for ElementBuilder {
       node
     }))
   }
+}
+
+#[macro_export]
+macro_rules! h {
+  ($tag:ident) => {
+    $crate::template::ElementBuilder::tag(stringify!($tag))
+  };
+  ($tag:literal) => {
+    $crate::template::ElementBuilder::tag($tag)
+  };
+  ($expr:expr) => {
+    $crate::template::ElementBuilder::component(move || $expr)
+  };
 }

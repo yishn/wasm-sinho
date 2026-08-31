@@ -327,12 +327,11 @@ where
   T: 'static,
   J: JsGeneric,
 {
-  pub fn default_attribute(self, name: impl Into<JsString>) -> Self
+  pub fn default_attribute(self) -> Self
   where
     J: AttributeType,
   {
-    let mut attr = PropAttribute::new(J::attr_transform());
-    attr.name = Some(name.into());
+    let attr = PropAttribute::new(J::attr_transform());
     self.attr.1.set(Some(attr.type_erased()));
     self
   }
