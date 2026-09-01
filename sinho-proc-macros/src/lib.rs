@@ -1,6 +1,9 @@
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::{Data, DeriveInput, Fields, parse_macro_input};
+use syn::{
+  Data, DeriveInput, Fields, GenericArgument, PathArguments, Type,
+  parse_macro_input,
+};
 
 #[proc_macro_derive(Props)]
 pub fn derive_props(tokens: TokenStream) -> TokenStream {
@@ -35,23 +38,38 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
   let setters = fields
     .map(|fields| {
       fields.named.iter().map(|field| {
-        let field_name = field.ident.as_ref().expect("named field");
+        let field_name = field.ident.as_ref().unwrap();
         let field_type = &field.ty;
         let docs = field
           .attrs
           .iter()
           .filter(|attribute| attribute.path().is_ident("doc"));
 
-        quote! {
-          #(#docs)*
-          pub fn #field_name(
-            self,
-            value: impl ::sinho::scope::SignalLike<
-              Target = <#field_type as ::sinho::scope::SignalLike>::Target
-            > + 'static
-          ) -> Self {
-            self.#field_name.set(value);
-            self
+        let is_event = field_name.to_string().starts_with("on_");
+
+        if !is_event {
+          quote! {
+            #(#docs)*
+            pub fn #field_name(
+              self,
+              value: impl ::sinho::scope::SignalLike<
+                Target = <#field_type as ::sinho::scope::SignalLike>::Target
+              > + 'static
+            ) -> Self {
+              self.#field_name.set(value);
+              self
+            }
+          }
+        } else {
+          quote! {
+            #(#docs)*
+            pub fn #field_name(
+              self,
+              f: impl Fn(&<#field_type as ::sinho::component::EventGeneric>::Generic) + 'static
+            ) -> Self {
+              self.#field_name.set(f);
+              self
+            }
           }
         }
       })
@@ -62,7 +80,7 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
   let setups = fields
     .map(|fields| {
       fields.named.iter().map(|field| {
-        let field_name = field.ident.as_ref().expect("named field");
+        let field_name = field.ident.as_ref().unwrap();
         let rust_name = field_name.to_string();
 
         quote! {

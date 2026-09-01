@@ -7,7 +7,7 @@ export function snakeCaseToKebabCase(str) {
 }
 
 export function rustNameToEventName(str) {
-  return snakeCaseToKebabCase(str).replace(/^on_/, "");
+  return snakeCaseToKebabCase(str.replace(/^on_/, ""));
 }
 
 export function defineProperty(el, name, get, set) {

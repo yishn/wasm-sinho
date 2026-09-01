@@ -17,8 +17,7 @@ fn start() {
   use crate::template::IntoTemplate;
   use crate::use_ref;
   use crate::use_signal;
-  use wasm_bindgen::JsValue;
-  use web_sys::Event;
+  use js_sys::Number;
   use web_sys::HtmlElement;
   use web_sys::console;
 
@@ -56,7 +55,9 @@ fn start() {
   }
 
   #[derive(Props, Debug, Default, Clone, Copy)]
-  struct App;
+  struct App {
+    on_count_change: Event<CustomEvent<Number>>,
+  }
 
   impl Component for App {
     fn tag_name() -> &'static str {
@@ -68,13 +69,9 @@ fn start() {
       let counter = use_ref::<Option<web_sys::Node>>(|| None);
 
       use_effect(move || {
-        console::log_1(
-          &counter
-            .get()
-            .as_ref()
-            .map(|node| node.into())
-            .unwrap_or(JsValue::NULL),
-        );
+        self
+          .on_count_change
+          .dispatch(CustomEventOpts::new((*count.get()).into()));
       });
 
       (
@@ -86,12 +83,16 @@ fn start() {
         .dom_ref(counter),
         h!(button)
           .set("type", || "button".into())
-          .on::<Event>("click", move |_| count_setter.update(|n| n + 1))
+          .on::<web_sys::Event>("click", move |_| {
+            count_setter.update(|n| n + 1)
+          })
           .children("Increment"),
         " ",
         h!(button)
           .set("type", || "button".into())
-          .on::<Event>("click", move |_| count_setter.update(|n| n - 1))
+          .on::<web_sys::Event>("click", move |_| {
+            count_setter.update(|n| n - 1)
+          })
           .children("Decrement"),
       )
     }
@@ -100,7 +101,9 @@ fn start() {
   App::define_component("");
   Counter::define_component("");
 
-  let app = component::create_html_element(|| App);
+  let app = component::create_html_element(|| {
+    App::default().on_count_change(|evt| console::log_1(evt))
+  });
 
   console::log_1(&app);
 }

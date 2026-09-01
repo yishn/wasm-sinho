@@ -1,14 +1,15 @@
 use crate::{
   Source,
   scope::{RefSignal, SignalLike, SignalRef},
-  use_ref,
+  use_ref, use_renderer_state,
 };
-use js_sys::{Boolean, Function, JsString, Undefined};
+use js_sys::{Function, JsString};
 use std::{any::Any, fmt::Debug, marker::PhantomData, ops::Deref, rc::Rc};
 use wasm_bindgen::{
   JsCast, JsValue, UnwrapThrowExt,
   prelude::{Closure, wasm_bindgen},
 };
+use web_sys::Node;
 
 #[wasm_bindgen(module = "/src/component/event.js")]
 extern "C" {
@@ -37,10 +38,10 @@ extern "C" {
   fn borrow_detail(this: &_RustEvent, f: &mut dyn FnMut(&RustEventDetail));
 
   #[wasm_bindgen(js_name = "createEvent")]
-  fn create_event(
-    name: Option<JsString>,
-    set_dispatch: Function<fn(Function<fn(JsValue) -> Boolean>) -> Undefined>,
-  ) -> JsValue;
+  fn create_event(name: Option<JsString>) -> JsValue;
+
+  #[wasm_bindgen(js_name = "dispatchEvent")]
+  fn dispatch_event(node: &Node, evt: &JsValue) -> bool;
 }
 
 pub trait EventType: JsCast + AsRef<web_sys::Event> + 'static {
@@ -149,7 +150,7 @@ where
     }
 
     let event = <web_sys::CustomEvent as JsCast>::unchecked_from_js_ref(val);
-    T::instanceof(&event.detail())
+    T::is_type_of(&event.detail())
   }
 
   fn unchecked_from_js(val: JsValue) -> Self {
@@ -294,7 +295,6 @@ where
 pub struct Event<E> {
   pub(super) js_name: RefSignal<Option<JsString>>,
   pub(super) value: RefSignal<Option<Function<fn(JsValue) -> JsValue>>>,
-  dispatch: RefSignal<Option<Function<fn(JsValue) -> Boolean>>>,
   phantom: PhantomData<E>,
 }
 
@@ -303,13 +303,10 @@ where
   E: EventType,
 {
   pub fn new() -> Self {
-    let dispatch =
-      use_ref::<Option<Function<fn(JsValue) -> Boolean>>>(Source(None));
     let value = use_ref(Source(None));
 
     Self {
       js_name: use_ref(Source(None)),
-      dispatch,
       value,
       phantom: PhantomData,
     }
@@ -325,22 +322,19 @@ where
   }
 
   pub fn dispatch(&self, opts: E::Options) -> bool {
-    if let Some(dispatch) = self.dispatch.get().deref() {
-      let cont = dispatch.call(
-        &JsValue::UNDEFINED,
-        (&E::new(self.js_name.get().clone().unwrap_or_default(), opts).into(),),
-      );
+    let renderer_state = use_renderer_state();
 
-      return cont.ok().and_then(|cont| cont.as_bool()).unwrap_or(true);
+    if let Some(html_element) = renderer_state.get().html_element.as_ref() {
+      let evt =
+        E::new(self.js_name.get().clone().unwrap_or_default(), opts).into();
+
+      dispatch_event(html_element, &evt)
+    } else {
+      true
     }
-
-    true
   }
 
-  pub fn set<F>(&self, f: F)
-  where
-    F: Fn(&E) + 'static,
-  {
+  pub fn set(&self, f: impl Fn(&E) + 'static) {
     let closure = Closure::<dyn Fn(JsValue)>::own(move |x: JsValue| {
       f(x.dyn_ref::<E>().expect_throw("type mismatch"));
     });
@@ -374,7 +368,6 @@ impl<E> Debug for Event<E> {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     f.debug_struct("Event")
       .field("js_name", &self.js_name)
-      .field("dispatch", &self.dispatch)
       .field("value", &self.value)
       .finish()
   }
@@ -384,7 +377,6 @@ impl<E> Clone for Event<E> {
   fn clone(&self) -> Self {
     Self {
       js_name: self.js_name.clone(),
-      dispatch: self.dispatch.clone(),
       value: self.value.clone(),
       phantom: self.phantom.clone(),
     }
@@ -407,14 +399,15 @@ where
   E: 'static,
 {
   fn from(event: Event<E>) -> Self {
-    let set_dispatch =
-      Closure::<dyn Fn(Function<fn(JsValue) -> Boolean>)>::own(move |f| {
-        event.dispatch.set(Source(Some(f)));
-      });
-
-    create_event(
-      event.js_name.get().clone(),
-      set_dispatch.into_js_value().dyn_into().unwrap_throw(),
-    )
+    create_event(event.js_name.get().clone())
   }
+}
+
+#[doc(hidden)]
+pub trait EventGeneric {
+  type Generic;
+}
+
+impl<E> EventGeneric for Event<E> {
+  type Generic = E;
 }
