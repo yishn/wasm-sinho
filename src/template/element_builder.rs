@@ -1,9 +1,10 @@
-use super::{IntoTemplate, Template, use_renderer_state};
+use super::{Classnames, IntoTemplate, Template, use_renderer_state};
 use crate::{
   Component, Source, component,
   scope::{RefSignal, SignalLike, use_batch, use_effect, use_effect_once},
 };
 use js_sys::{Function, JsString};
+use std::ops::Deref;
 use wasm_bindgen::{
   JsCast, JsValue, UnwrapThrowExt,
   convert::FromWasmAbi,
@@ -71,6 +72,10 @@ impl ElementBuilder {
       });
     }));
     self
+  }
+
+  pub fn class(self, value: Classnames) -> Self {
+    self.set("class", move || value.get().deref().into())
   }
 
   pub fn set(
