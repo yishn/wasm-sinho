@@ -62,7 +62,7 @@ impl Classnames {
 }
 
 impl SignalLike for Classnames {
-  type Target = str;
+  type Target = String;
 
   fn get(&self) -> SignalRef<Self::Target> {
     let mut result = String::new();
@@ -71,7 +71,7 @@ impl SignalLike for Classnames {
       value.append_to(&mut result);
     }
 
-    Source(result).map(|string| &**string).get()
+    Source(result).get()
   }
 }
 
