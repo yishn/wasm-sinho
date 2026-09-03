@@ -3,6 +3,7 @@ mod event;
 mod prop;
 mod setup;
 
+use crate::classnames;
 pub use component::*;
 pub use event::*;
 pub use prop::*;
@@ -75,12 +76,9 @@ fn start() {
       });
 
       (
-        h!(
-          Counter::default()
-            .greeting(|| "Good morning".into())
-            .count(count)
-        )
-        .dom_ref(counter),
+        h!(Counter::default().greeting("Good morning").count(count))
+          .class(classnames!("counter"))
+          .dom_ref(counter),
         h!(button)
           .set("type", || "button".into())
           .on::<web_sys::Event>("click", move |_| {

@@ -1,6 +1,7 @@
 use super::{Effect, GLOBAL_STATE, Scope, use_batch, use_priority_effect};
 use crate::global::Global;
 use generational_box::{GenerationalBox, GenerationalRef};
+use js_sys::JsString;
 use std::{
   any::Any,
   cell::Ref,
@@ -9,7 +10,7 @@ use std::{
   ops::Deref,
   rc::Rc,
 };
-use wasm_bindgen::UnwrapThrowExt;
+use wasm_bindgen::{JsValue, UnwrapThrowExt};
 
 /// A borrowed value read from a [`SignalLike`] source.
 #[non_exhaustive]
@@ -81,7 +82,7 @@ pub trait SignalLike {
     result
   }
 
-  /// Creates a source that exposes a reference derived from this source.
+  /// A [`SignalLike`] that returns a reference derived from a [`SignalLike`] source
   fn map<F, T>(self, f: F) -> SignalMap<Self, F>
   where
     Self: Sized,
@@ -119,6 +120,37 @@ where
       Box::new(|x| x.downcast_ref::<T>().unwrap_throw()),
     )
   }
+}
+
+impl SignalLike for &str {
+  type Target = String;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    (|| self.to_string()).get()
+  }
+}
+
+macro_rules! impl_signal_like_for_clone {
+  ($( $T:ty ),* $(,)?) => {
+    $(
+      impl SignalLike for $T {
+        type Target = $T;
+
+        fn get(&self) -> SignalRef<Self::Target> {
+          Source(self.clone()).get()
+        }
+      }
+    )*
+  };
+}
+
+impl_signal_like_for_clone! {
+  String, JsString,
+  JsValue,
+  bool,
+  f32, f64,
+  i8, i16, i32, i64, i128, isize,
+  u8, u16, u32, u64, u128, usize,
 }
 
 /// A [`SignalLike`] source mapped through a reference-preserving function.
@@ -321,13 +353,7 @@ where
 
   /// Mutates the value in place without notifying dependent effects.
   pub fn update_mut_silently(&self, f: impl FnOnce(&mut T) + 'static) {
-    f(self
-      .0
-      .inner
-      .write()
-      .value
-      .downcast_mut()
-      .unwrap_throw());
+    f(self.0.inner.write().value.downcast_mut().unwrap_throw());
   }
 
   /// Replaces the value with the result of `f` and notifies dependents.

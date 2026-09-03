@@ -7,22 +7,12 @@ pub trait Classname {
 impl Classname for &str {
   fn append_to(&self, string: &mut String) {
     string.push_str(self);
-    string.push(' ');
   }
 }
 
 impl Classname for String {
   fn append_to(&self, string: &mut String) {
     (&**self).append_to(string);
-  }
-}
-
-impl<S> Classname for (&str, S)
-where
-  S: SignalLike<Target = bool>,
-{
-  fn append_to(&self, string: &mut String) {
-    self.1.get().then(|| self.0).append_to(string);
   }
 }
 
@@ -37,27 +27,19 @@ where
   }
 }
 
-impl<S> Classname for S
-where
-  S: SignalLike,
-  S::Target: Classname,
-{
-  fn append_to(&self, string: &mut String) {
-    self.get().append_to(string);
-  }
-}
-
 #[derive(Default)]
 pub struct Classnames {
-  values: Vec<Box<dyn Classname>>,
+  values: Vec<Box<dyn Fn(&mut String)>>,
 }
 
 impl Classnames {
-  pub fn push<T>(&mut self, value: T)
+  pub fn push<T>(&mut self, value: impl SignalLike<Target = T> + 'static)
   where
     T: Classname + 'static,
   {
-    self.values.push(Box::new(value));
+    self
+      .values
+      .push(Box::new(move |string| value.get().append_to(string)));
   }
 }
 
@@ -67,8 +49,11 @@ impl SignalLike for Classnames {
   fn get(&self) -> SignalRef<Self::Target> {
     let mut result = String::new();
 
-    for value in &self.values {
-      value.append_to(&mut result);
+    for (i, f) in self.values.iter().enumerate() {
+      if i > 0 {
+        result.push(' ');
+      }
+      f(&mut result);
     }
 
     Source(result).get()
@@ -78,6 +63,15 @@ impl SignalLike for Classnames {
 #[macro_export]
 macro_rules! classnames {
   (@single $result:ident <<) => {};
+
+  (@single $result:ident << ($str:literal, $expr:expr)) => {
+    $crate::classnames!(@single $result << ($str, $expr),)
+  };
+  (@single $result:ident << ($str:literal, $expr:expr), $( $tail:tt )*) => {
+    $result.push(|| $expr.get().then(|| $str));
+    $crate::classnames!(@single $result << $( $tail )*)
+  };
+
   (@single $result:ident << $expr:expr) => {
     $crate::classnames!(@single $result << $expr,)
   };
