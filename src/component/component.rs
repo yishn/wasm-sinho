@@ -90,10 +90,9 @@ where
           provide_context(Source(MountEffects(Some(vec![].into()))), || {
             let component = component.borrow().unwrap_throw();
             let template = component.render(&html_element).into_template();
-            let nodes = template.build();
 
-            for node in &nodes {
-              shadow_root.append_child(node).unwrap_throw();
+            for node in template.build() {
+              shadow_root.append_child(&node).unwrap_throw();
             }
 
             // Run mount effects

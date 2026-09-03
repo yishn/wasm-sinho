@@ -18,6 +18,7 @@ fn start() {
   use crate::template::IntoTemplate;
   use crate::use_ref;
   use crate::use_signal;
+  use js_sys::Array;
   use js_sys::Number;
   use web_sys::HtmlElement;
   use web_sys::console;
@@ -99,9 +100,10 @@ fn start() {
   App::define_component("");
   Counter::define_component("");
 
-  let app = component::create_html_element(|| {
-    App::default().on_count_change(|evt| console::log_1(evt))
-  });
+  let app = h!(App::default().on_count_change(|evt| console::log_1(evt)))
+    .into_template()
+    .build()
+    .collect::<Array>();
 
   console::log_1(&app);
 }

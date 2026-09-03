@@ -145,7 +145,7 @@ macro_rules! impl_signal_like_for_clone {
 }
 
 impl_signal_like_for_clone! {
-  String, JsString,
+  String, JsString, char,
   JsValue,
   bool,
   f32, f64,

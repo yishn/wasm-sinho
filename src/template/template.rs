@@ -19,12 +19,13 @@ pub enum Template {
 }
 
 impl Template {
-  pub fn build(self) -> Vec<Node> {
+  pub fn build(self) -> impl Iterator<Item = Node> {
     match self {
       Template::Fragment(templates) => {
-        templates.into_iter().flat_map(|t| t.build()).collect()
+        Box::new(templates.into_iter().flat_map(|t| t.build()))
+          as Box<dyn Iterator<Item = Node>>
       }
-      Template::Node(f) => vec![f()],
+      Template::Node(f) => Box::new(Some(f()).into_iter()),
     }
   }
 }
