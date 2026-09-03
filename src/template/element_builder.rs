@@ -1,7 +1,6 @@
-use super::{Classnames, IntoTemplate, Template, use_renderer_state};
+use super::{Classnames, Template, TemplateNode, use_renderer_state};
 use crate::{
-  Component, Source, component,
-  scope::{RefSignal, SignalLike, use_batch, use_effect, use_effect_once},
+  Component, Source, component, scope::{RefSignal, Signal, SignalLike, use_batch, use_effect, use_effect_once}, use_signal,
 };
 use js_sys::{Function, JsString};
 use std::ops::Deref;
@@ -124,11 +123,9 @@ impl ElementBuilder {
     self
   }
 
-  pub fn children(mut self, children: impl IntoTemplate) -> Self {
-    let template = children.into_template();
-
+  pub fn children(mut self, children: impl Template) -> Self {
     self.element_updaters.push(Box::new(move |node| {
-      for child in template.build() {
+      for child in children.build().get().into_iter() {
         node.append_child(&child).unwrap_throw();
       }
     }));
@@ -136,17 +133,15 @@ impl ElementBuilder {
   }
 }
 
-impl IntoTemplate for ElementBuilder {
-  fn into_template(self) -> Template {
-    Template::Node(Box::new(move || {
-      let node = (self.create_element)();
+impl Template for ElementBuilder {
+  fn build(self) -> Signal<TemplateNode> {
+    let node = (self.create_element)();
 
-      for update in self.element_updaters {
-        update(&node);
-      }
+    for update in self.element_updaters {
+      update(&node);
+    }
 
-      node
-    }))
+    use_signal(TemplateNode::Node(node)).0
   }
 }
 

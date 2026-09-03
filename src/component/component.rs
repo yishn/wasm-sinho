@@ -6,7 +6,7 @@ use crate::{
     use_effect as _use_effect, use_effect_once as _use_effect_once,
     use_effect_with_deps as _use_effect_with_deps, use_subscope,
   },
-  template::{IntoTemplate, RendererState},
+  template::{Template, RendererState},
 };
 use js_sys::{Array, Function};
 use std::{any::type_name, cell::RefCell, rc::Rc};
@@ -36,7 +36,7 @@ extern "C" {
 pub trait Component: Props {
   fn tag_name() -> &'static str;
 
-  fn render(self, html_element: &HtmlElement) -> impl IntoTemplate;
+  fn render(self, html_element: &HtmlElement) -> impl Template;
 
   fn define_component(prefix: &str) {
     let (props, _) = use_subscope(|| {
@@ -89,9 +89,9 @@ where
         || {
           provide_context(Source(MountEffects(Some(vec![].into()))), || {
             let component = component.borrow().unwrap_throw();
-            let template = component.render(&html_element).into_template();
+            let nodes = component.render(&html_element).build();
 
-            for node in template.build() {
+            for node in &*nodes.get() {
               shadow_root.append_child(&node).unwrap_throw();
             }
 

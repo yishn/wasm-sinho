@@ -1,4 +1,7 @@
-use crate::scope::{SignalLike, use_effect};
+use crate::{
+  scope::{Signal, SignalLike, use_effect},
+  use_signal,
+};
 use js_sys::JsString;
 use std::fmt::Display;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -13,36 +16,35 @@ extern "C" {
   fn set_text_content(node: &Node, text: &JsString) -> Node;
 }
 
-pub enum Template {
-  Fragment(Vec<Template>),
-  Node(Box<dyn FnOnce() -> Node>),
+#[derive(Debug, Clone)]
+pub enum TemplateNode {
+  Node(Node),
+  Fragment(Vec<Signal<TemplateNode>>),
 }
 
-impl Template {
-  pub fn build(self) -> impl Iterator<Item = Node> {
+impl<'a> IntoIterator for &'a TemplateNode {
+  type Item = Node;
+  type IntoIter = Box<dyn Iterator<Item = Node> + 'a>;
+
+  fn into_iter(self) -> Self::IntoIter {
     match self {
-      Template::Fragment(templates) => {
-        Box::new(templates.into_iter().flat_map(|t| t.build()))
-          as Box<dyn Iterator<Item = Node>>
+      TemplateNode::Node(node) => Box::new([node.clone()].into_iter()),
+      TemplateNode::Fragment(template_nodes) => {
+        Box::new(template_nodes.iter().flat_map(|template_node| {
+          template_node.get().into_iter().collect::<Vec<_>>()
+        }))
       }
-      Template::Node(f) => Box::new(Some(f()).into_iter()),
     }
   }
 }
 
-pub trait IntoTemplate {
-  fn into_template(self) -> Template;
+pub trait Template: 'static {
+  fn build(self) -> Signal<TemplateNode>;
 }
 
-impl IntoTemplate for Template {
-  fn into_template(self) -> Template {
-    self
-  }
-}
-
-impl IntoTemplate for () {
-  fn into_template(self) -> Template {
-    Template::Fragment(vec![])
+impl Template for () {
+  fn build(self) -> Signal<TemplateNode> {
+    use_signal(TemplateNode::Fragment(vec![])).0
   }
 }
 
@@ -50,13 +52,13 @@ macro_rules! impl_into_template_for_tuples {
   (@impl) => {};
   (@impl $( $A:ident ),+) => {
     #[allow(non_snake_case)]
-    impl<$( $A, )+> IntoTemplate for ($( $A, )+)
+    impl<$( $A, )+> Template for ($( $A, )+)
     where
-      $( $A: IntoTemplate, )+
+      $( $A: Template, )+
     {
-      fn into_template(self) -> Template {
+      fn build(self) -> Signal<TemplateNode> {
         let ($( $A, )+) = self;
-        Template::Fragment(vec![$( $A.into_template(), )+])
+        use_signal(TemplateNode::Fragment(vec![$( $A.build() ),+])).0
       }
     }
 
@@ -75,25 +77,23 @@ impl_into_template_for_tuples!(
   A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z
 );
 
-impl<S> IntoTemplate for S
+impl<S> Template for S
 where
   S: SignalLike + 'static,
   S::Target: Display,
 {
-  fn into_template(self) -> Template {
-    Template::Node(Box::new(|| {
-      let node = create_text_node();
+  fn build(self) -> Signal<TemplateNode> {
+    let node = create_text_node();
 
-      use_effect({
-        let node = node.clone();
+    use_effect({
+      let node = node.clone();
 
-        move || {
-          let text_content = self.get().to_string().into();
-          set_text_content(&node, &text_content);
-        }
-      });
+      move || {
+        let text_content = self.get().to_string().into();
+        set_text_content(&node, &text_content);
+      }
+    });
 
-      node
-    }))
+    use_signal(TemplateNode::Node(node)).0
   }
 }

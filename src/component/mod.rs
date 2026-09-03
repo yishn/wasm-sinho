@@ -15,7 +15,7 @@ fn start() {
   use crate::Props;
   use crate::SignalLike;
   use crate::h;
-  use crate::template::IntoTemplate;
+  use crate::template::Template;
   use crate::use_ref;
   use crate::use_signal;
   use js_sys::Array;
@@ -48,7 +48,7 @@ fn start() {
       "x-counter"
     }
 
-    fn render(self, _: &HtmlElement) -> impl IntoTemplate {
+    fn render(self, _: &HtmlElement) -> impl Template {
       (
         h!(h1).children(self.greeting),
         h!(p).children(("Counter: ", self.count)),
@@ -66,7 +66,7 @@ fn start() {
       "x-app"
     }
 
-    fn render(self, _: &HtmlElement) -> impl IntoTemplate {
+    fn render(self, _: &HtmlElement) -> impl Template {
       let (count, count_setter) = use_signal(0);
       let counter = use_ref::<Option<web_sys::Node>>(|| None);
 
@@ -101,8 +101,9 @@ fn start() {
   Counter::define_component("");
 
   let app = h!(App::default().on_count_change(|evt| console::log_1(evt)))
-    .into_template()
     .build()
+    .get()
+    .into_iter()
     .collect::<Array>();
 
   console::log_1(&app);
