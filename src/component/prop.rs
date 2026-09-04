@@ -31,7 +31,7 @@ extern "C" {
   ) -> JsValue;
 }
 
-pub trait PropType: Sized + 'static {
+pub trait JsConversion: Sized + 'static {
   type JsType: JsCast + JsGeneric;
 
   fn from_js(value: Self::JsType) -> Result<Self, Self::JsType>;
@@ -39,7 +39,7 @@ pub trait PropType: Sized + 'static {
   fn to_js(&self) -> Self::JsType;
 }
 
-impl PropType for JsValue {
+impl JsConversion for JsValue {
   type JsType = Self;
 
   fn from_js(value: Self) -> Result<Self, Self> {
@@ -58,7 +58,7 @@ pub trait AttributeType: JsCast + JsGeneric {
 macro_rules! impl_for_js_cast {
   ($($T:path: $F:expr $(,)?)*) => {
     $(
-      impl PropType for $T {
+      impl JsConversion for $T {
         type JsType = Self;
 
         fn from_js(value: Self) -> Result<Self, Self> {
@@ -86,7 +86,7 @@ impl_for_js_cast! {
   Object: JSON_ATTR_TRANSFORM,
 }
 
-impl PropType for String {
+impl JsConversion for String {
   type JsType = JsString;
 
   fn from_js(value: Self::JsType) -> Result<Self, Self::JsType> {
@@ -98,7 +98,7 @@ impl PropType for String {
   }
 }
 
-impl PropType for bool {
+impl JsConversion for bool {
   type JsType = Boolean;
 
   fn from_js(value: Self::JsType) -> Result<Self, Self::JsType> {
@@ -113,7 +113,7 @@ impl PropType for bool {
 macro_rules! impl_for_numbers {
   ($($T:ident $(,)?)*) => {
     $(
-      impl PropType for $T {
+      impl JsConversion for $T {
         type JsType = Number;
 
         fn from_js(value: Number) -> Result<Self, Number> {
@@ -130,9 +130,9 @@ macro_rules! impl_for_numbers {
 
 impl_for_numbers! { f32, f64, i8, u8, i16, u16, i32, u32 }
 
-impl<T> PropType for Option<T>
+impl<T> JsConversion for Option<T>
 where
-  T: PropType,
+  T: JsConversion,
 {
   type JsType = JsNullable<T::JsType>;
 
@@ -246,7 +246,7 @@ where
 
   pub fn default_js_conversion(self) -> Prop<T, T::JsType>
   where
-    T: PropType,
+    T: JsConversion,
   {
     self.from_js.set(Source(Some(Box::new(|x: JsValue| {
       T::from_js(x.clone().dyn_into::<T::JsType>()?).map_err(|_| x)
