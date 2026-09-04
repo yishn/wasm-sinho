@@ -5,6 +5,16 @@ use syn::{Data, DeriveInput, Fields, parse_macro_input};
 pub fn derive_props(tokens: TokenStream) -> TokenStream {
   let input = parse_macro_input!(tokens as DeriveInput);
   let name = &input.ident;
+
+  if !input.generics.params.is_empty() {
+    return syn::Error::new_spanned(
+      &input.generics,
+      "Props cannot be derived for structs with generics",
+    )
+    .into_compile_error()
+    .into();
+  }
+
   let (impl_generics, type_generics, where_clause) =
     input.generics.split_for_impl();
 
