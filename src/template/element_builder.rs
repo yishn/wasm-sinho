@@ -1,5 +1,5 @@
 use super::{
-  Classnames, RendererState, Style, Template, TemplateNode,
+  Classnames, RendererState, Styles, Template, TemplateNode,
   provide_renderer_state, use_renderer_state,
 };
 use crate::{
@@ -100,7 +100,7 @@ impl ElementBuilder {
     self.set("class", move || value.get().deref().into())
   }
 
-  pub fn style(mut self, value: Style) -> Self {
+  pub fn style(mut self, value: Styles) -> Self {
     self.element_updaters.extend(value.element_updaters);
     self
   }
