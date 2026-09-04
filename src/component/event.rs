@@ -344,7 +344,7 @@ where
     });
 
     self.value.force_set(Source(Some(
-      closure.into_js_value().dyn_into().unwrap_throw(),
+      closure.into_js_value().unchecked_into(),
     )));
   }
 

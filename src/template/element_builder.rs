@@ -1,6 +1,6 @@
 use super::{
-  Classnames, RendererState, Template, TemplateNode, provide_renderer_state,
-  use_renderer_state,
+  Classnames, RendererState, Style, Template, TemplateNode,
+  provide_renderer_state, use_renderer_state,
 };
 use crate::{
   Component, Source, component,
@@ -100,6 +100,11 @@ impl ElementBuilder {
     self.set("class", move || value.get().deref().into())
   }
 
+  pub fn style(mut self, value: Style) -> Self {
+    self.element_updaters.extend(value.element_updaters);
+    self
+  }
+
   pub fn set(
     mut self,
     prop: impl Into<JsString>,
@@ -135,8 +140,7 @@ impl ElementBuilder {
       use_effect_once(move || {
         let listener = Closure::own(move |evt| use_batch(|| f(evt)))
           .into_js_value()
-          .dyn_into::<Function>()
-          .unwrap_throw();
+          .unchecked_into::<Function>();
 
         add_event_listener(&node, &event, &listener);
 

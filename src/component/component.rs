@@ -153,8 +153,7 @@ where
       move |el, f| on_setup(el, f).into(),
     )
     .into_js_value()
-    .dyn_ref()
-    .unwrap_throw(),
+    .unchecked_ref(),
     Closure::<dyn FnMut(JsValue, HtmlElement, ShadowRoot) -> JsValue>::own(
       move |props, el, shadow_root| {
         with_component_props(props, &mut move |props| {
@@ -163,8 +162,7 @@ where
       },
     )
     .into_js_value()
-    .dyn_ref()
-    .unwrap_throw(),
+    .unchecked_ref(),
   )
 }
 
@@ -192,8 +190,7 @@ where
         __SinhoComponentProps(Box::new(f())).into()
       })
       .into_js_value()
-      .dyn_ref()
-      .unwrap_throw(),
+      .unchecked_ref()
     ),
   )
 }

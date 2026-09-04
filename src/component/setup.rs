@@ -105,8 +105,8 @@ where
     define_property(
       html_element,
       self.js_name.get().as_ref().unwrap_throw(),
-      &get.into_js_value().dyn_into().unwrap_throw(),
-      &set.into_js_value().dyn_into().unwrap_throw(),
+      get.into_js_value().unchecked_ref(),
+      set.into_js_value().unchecked_ref(),
     );
   }
 

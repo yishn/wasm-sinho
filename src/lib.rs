@@ -13,4 +13,4 @@ pub use component::{
 pub use scope::{
   SignalLike, Source, flush_batch, use_batch, use_memo, use_ref, use_signal,
 };
-pub use template::Template;
+pub use template::{Style, Template};
