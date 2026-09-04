@@ -55,7 +55,7 @@ impl ElementBuilder {
   {
     Self {
       create_element: Box::new(move || {
-        component::create_html_element(component).into()
+        component::create_component(component).into()
       }),
       element_updaters: vec![],
       set_prop_heuristic: false,

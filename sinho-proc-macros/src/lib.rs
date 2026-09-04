@@ -1,9 +1,29 @@
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::{
-  Data, DeriveInput, Fields, GenericArgument, PathArguments, Type,
-  parse_macro_input,
-};
+use syn::{Data, DeriveInput, Fields, ItemStruct, parse_macro_input};
+
+#[proc_macro_attribute]
+pub fn component_export(
+  _args: TokenStream,
+  tokens: TokenStream,
+) -> TokenStream {
+  let input = parse_macro_input!(tokens as ItemStruct);
+  let name = &input.ident;
+  let export_name = name.to_string();
+  let start_name =
+    syn::Ident::new(&format!("__sinho_component_export_{name}"), name.span());
+
+  quote! {
+    #input
+
+    #[wasm_bindgen::prelude::wasm_bindgen(start)]
+    #[allow(non_snake_case)]
+    fn #start_name() {
+      ::sinho::component::export_component::<#name>(#export_name);
+    }
+  }
+  .into()
+}
 
 #[proc_macro_derive(Props)]
 pub fn derive_props(tokens: TokenStream) -> TokenStream {

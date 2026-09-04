@@ -6,10 +6,13 @@ use crate::{
     use_effect as _use_effect, use_effect_once as _use_effect_once,
     use_effect_with_deps as _use_effect_with_deps, use_subscope,
   },
-  template::{Template, RendererState},
+  template::{RendererState, Template},
 };
-use js_sys::{Array, Function};
-use std::{any::type_name, cell::RefCell, rc::Rc};
+use js_sys::{Array, Function, Reflect};
+use std::{
+  any::{Any, type_name},
+  cell::RefCell,
+};
 use wasm_bindgen::{
   JsCast, JsValue, UnwrapThrowExt,
   prelude::{Closure, wasm_bindgen},
@@ -18,67 +21,87 @@ use web_sys::{HtmlElement, ShadowRoot};
 
 #[wasm_bindgen(module = "/src/component/component.js")]
 extern "C" {
-  #[wasm_bindgen(js_name = "defineComponent", catch)]
-  fn _define_component(
-    name: &str,
-    tag_name: &str,
+  #[wasm_bindgen(reexport = "components", js_name = "exportedComponents")]
+  type ExportedComponents;
+
+  #[wasm_bindgen(js_name = "into")]
+  fn into_component_props(value: JsValue) -> __SinhoComponentProps;
+
+  #[wasm_bindgen(js_name = "withValue")]
+  fn with_component_props(
+    value: JsValue,
+    f: &mut dyn FnMut(&__SinhoComponentProps) -> JsValue,
+  ) -> JsValue;
+
+  #[wasm_bindgen(js_name = "getComponentClass")]
+  fn _get_component_class(
+    id: &str,
     props: &Array,
-  ) -> Result<JsValue, JsValue>;
+    on_setup: &Function,
+    on_mount: &Function,
+  ) -> JsValue;
+
+  #[wasm_bindgen(js_name = "exportComponent")]
+  fn _export_component(name: &str, id: &str);
 
   #[wasm_bindgen(js_name = "createComponent")]
-  fn _create_component(
-    name: &str,
-    on_setup: &mut dyn FnMut(HtmlElement) -> JsValue,
-    on_mount: &Function<fn(HtmlElement, ShadowRoot) -> JsValue>,
-  ) -> HtmlElement;
+  fn _create_component(id: &str, f: Option<&Function>) -> HtmlElement;
 }
 
 pub trait Component: Props {
   fn tag_name() -> &'static str;
 
   fn render(self, html_element: &HtmlElement) -> impl Template;
-
-  fn define_component(prefix: &str) {
-    let (props, _) = use_subscope(|| {
-      Self::default()
-        .describe()
-        .into_iter()
-        .map(|x| x.to_js())
-        .collect::<Array>()
-    });
-
-    _define_component(
-      type_name::<Self>(),
-      &(prefix.to_string() + Self::tag_name()),
-      &props,
-    )
-    .unwrap_throw();
-  }
 }
 
 #[derive(Default)]
 struct MountEffects(Option<RefCell<Vec<Box<dyn FnOnce()>>>>);
 
 #[wasm_bindgen]
-struct ComponentHandle(ScopeHandle);
+struct __SinhoComponentHandle(ScopeHandle);
 
-pub(crate) fn create_html_element<C>(f: impl FnOnce() -> C) -> HtmlElement
+#[wasm_bindgen]
+struct __SinhoComponentProps(Box<dyn Any>);
+
+fn get_component_class<C>() -> JsValue
 where
   C: Component,
 {
-  let component = Rc::new(RefCell::new(None));
-  let mut on_setup = Some(|html_element| {
-    let (_, handle) = use_subscope(|| {
-      let c = f();
-      c.setup(&html_element);
-      *component.borrow_mut() = Some(c);
-    });
-
-    JsValue::from(ComponentHandle(handle))
+  let (props, _) = use_subscope(|| {
+    C::default()
+      .describe()
+      .into_iter()
+      .map(|x| x.to_js())
+      .collect::<Array>()
   });
 
-  let component = component.clone();
-  let on_mount = move |html_element: HtmlElement, shadow_root: ShadowRoot| {
+  let on_setup = |html_element, f: Option<Function>| {
+    let (c, handle) = use_subscope(|| {
+      let c = f
+        .map(|f| {
+          *into_component_props(f.call0(&JsValue::UNDEFINED).unwrap_throw())
+            .0
+            .downcast::<C>()
+            .unwrap_throw()
+        })
+        .unwrap_or_else(|| C::default());
+      c.setup(&html_element);
+      c
+    });
+
+    Reflect::set(
+      &html_element,
+      &"__sinho_component_handle".into(),
+      &__SinhoComponentHandle(handle).into(),
+    )
+    .ok();
+
+    __SinhoComponentProps(Box::new(c))
+  };
+
+  let on_mount = move |props: &__SinhoComponentProps,
+                       html_element: &HtmlElement,
+                       shadow_root: &ShadowRoot| {
     let (_, handle) = use_subscope(|| {
       provide_context(
         Source(RendererState {
@@ -88,7 +111,7 @@ where
         }),
         || {
           provide_context(Source(MountEffects(Some(vec![].into()))), || {
-            let component = component.borrow().unwrap_throw();
+            let component = props.0.downcast_ref::<C>().unwrap_throw();
             let nodes = component.render(&html_element).build();
 
             for node in &*nodes.get() {
@@ -110,16 +133,58 @@ where
       )
     });
 
-    JsValue::from(ComponentHandle(handle))
+    JsValue::from(__SinhoComponentHandle(handle))
   };
+
+  _get_component_class(
+    type_name::<C>(),
+    &props,
+    Closure::<dyn Fn(HtmlElement, Option<Function>) -> JsValue>::own(
+      move |el, f| on_setup(el, f).into(),
+    )
+    .into_js_value()
+    .dyn_ref()
+    .unwrap_throw(),
+    Closure::<dyn FnMut(JsValue, HtmlElement, ShadowRoot) -> JsValue>::own(
+      move |props, el, shadow_root| {
+        with_component_props(props, &mut move |props| {
+          on_mount(props, &el, &shadow_root).into()
+        })
+      },
+    )
+    .into_js_value()
+    .dyn_ref()
+    .unwrap_throw(),
+  )
+}
+
+#[doc(hidden)]
+pub fn export_component<C>(name: &str)
+where
+  C: Component,
+{
+  get_component_class::<C>();
+  _export_component(name, type_name::<C>());
+}
+
+pub(crate) fn create_component<C>(
+  f: impl FnOnce() -> C + 'static,
+) -> HtmlElement
+where
+  C: Component,
+{
+  get_component_class::<C>();
 
   _create_component(
     type_name::<C>(),
-    &mut |el| (on_setup.take().unwrap_throw())(el),
-    Closure::<dyn FnMut(HtmlElement, ShadowRoot) -> JsValue>::own(on_mount)
+    Some(
+      Closure::<dyn FnMut() -> JsValue>::once(move || {
+        __SinhoComponentProps(Box::new(f())).into()
+      })
       .into_js_value()
       .dyn_ref()
       .unwrap_throw(),
+    ),
   )
 }
 

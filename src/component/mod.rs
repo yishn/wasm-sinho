@@ -8,9 +8,8 @@ pub use component::*;
 pub use event::*;
 pub use prop::*;
 pub use setup::*;
-pub use sinho_proc_macros::Props;
+pub use sinho_proc_macros::{Props, component_export};
 
-#[wasm_bindgen::prelude::wasm_bindgen(start)]
 fn start() {
   use crate::Props;
   use crate::SignalLike;
@@ -18,12 +17,11 @@ fn start() {
   use crate::template::Template;
   use crate::use_ref;
   use crate::use_signal;
-  use js_sys::Array;
   use js_sys::Number;
   use web_sys::HtmlElement;
-  use web_sys::console;
 
   #[derive(Props, Debug, Clone, Copy)]
+  #[component_export]
   struct Counter {
     /// A greeting for the user
     greeting: Prop<String>,
@@ -57,6 +55,7 @@ fn start() {
   }
 
   #[derive(Props, Debug, Default, Clone, Copy)]
+  #[component_export]
   struct App {
     on_count_change: Event<CustomEvent<Number>>,
   }
@@ -96,15 +95,4 @@ fn start() {
       )
     }
   }
-
-  App::define_component("");
-  Counter::define_component("");
-
-  let app = h!(App::default().on_count_change(|evt| console::log_1(evt)))
-    .build()
-    .get()
-    .into_iter()
-    .collect::<Array>();
-
-  console::log_1(&app);
 }

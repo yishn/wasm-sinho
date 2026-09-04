@@ -6,6 +6,15 @@
     <title>Page Title</title>
   </head>
   <body>
-    <script type="module" src="./pkg/sinho.js"></script>
+    <script type="module">
+      import { components } from "./pkg/sinho.js";
+
+      const { App, Counter } = components;
+
+      customElements.define("my-app", App);
+      customElements.define("my-counter", Counter);
+
+      document.body.append(new App());
+    </script>
   </body>
 </html>

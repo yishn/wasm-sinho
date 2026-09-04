@@ -1,6 +1,8 @@
 const componentSym = Symbol("component");
 const components = {};
 
+export const exportedComponents = {};
+
 /**
  * @typedef {import("./prop.js").Prop} Prop
  */
@@ -8,14 +10,12 @@ const components = {};
  * @typedef {import("./event.js").EventProp} EventProp
  */
 
-/**
- * @param {string} name
- * @param {string} tagName
- * @param {() => Array<Prop | EventProp>} props
- */
-export function defineComponent(name, tagName, props) {
-  if (components.hasOwnProperty(name)) {
-    throw new Error(`Component "${name}" is already defined.`);
+export const into = (x) => x;
+export const withValue = (value, f) => f(value);
+
+export function getComponentClass(id, props, onSetup, onMount) {
+  if (components.hasOwnProperty(id)) {
+    return components[id];
   }
 
   const observedAttributes = [];
@@ -31,19 +31,23 @@ export function defineComponent(name, tagName, props) {
     }
   }
 
-  components[name] = class extends HTMLElement {
+  components[id] = class extends HTMLElement {
     static observedAttributes = observedAttributes;
     [componentSym] = {};
 
-    constructor() {
+    constructor(f) {
       super();
 
-      this.attachShadow({ mode: "open" });
+      this[componentSym].shadowRoot = this.attachShadow({ mode: "open" });
+      this[componentSym].props = onSetup(this, f);
     }
 
     connectedCallback() {
-      const handle = this[componentSym].onMount(this, this.shadowRoot);
-      this[componentSym].mountHandle = handle;
+      this[componentSym].mountHandle = onMount(
+        this[componentSym].props,
+        this,
+        this[componentSym].shadowRoot,
+      );
     }
 
     disconnectedCallback() {
@@ -59,25 +63,23 @@ export function defineComponent(name, tagName, props) {
     }
   };
 
-  customElements.define(tagName, components[name]);
-
-  return components[name];
+  return components[id];
 }
 
-/**
- *
- * @param {string} name
- * @param {(el: HTMLElement) => { free: () => void }} onSetup
- * @param {(el: HTMLElement, shadowRoot: ShadowRoot) => { free: () => void }} onMount
- * @returns {HTMLElement} The created component instance.
- */
-export function createComponent(name, onSetup, onMount) {
-  if (!components.hasOwnProperty(name)) {
-    throw new Error(`Component "${name}" is not defined.`);
+export function exportComponent(name, id) {
+  if (exportedComponents.hasOwnProperty(name)) {
+    throw new Error(`Component ${name} is already exported.`);
+  } else if (!components.hasOwnProperty(id)) {
+    throw new Error(`Component ${id} is not defined.`);
   }
 
-  const component = new components[name]();
-  component[componentSym].setupHandle = onSetup(component);
-  component[componentSym].onMount = onMount;
-  return component;
+  exportedComponents[name] = components[id];
+}
+
+export function createComponent(id, f) {
+  if (!components.hasOwnProperty(id)) {
+    throw new Error(`Component ${id} is not defined.`);
+  }
+
+  return new components[id](f);
 }
