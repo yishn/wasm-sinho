@@ -1,6 +1,13 @@
-use super::{Classnames, Template, TemplateNode, use_renderer_state};
+use super::{
+  Classnames, RendererState, Template, TemplateNode, provide_renderer_state,
+  use_renderer_state,
+};
 use crate::{
-  Component, Source, component, scope::{RefSignal, Signal, SignalLike, use_batch, use_effect, use_effect_once}, use_signal,
+  Component, Source, component,
+  scope::{
+    RefSignal, Signal, SignalLike, use_batch, use_effect, use_effect_once,
+  },
+  use_signal,
 };
 use js_sys::{Function, JsString};
 use std::ops::Deref;
@@ -32,19 +39,34 @@ extern "C" {
 pub struct ElementBuilder {
   create_element: Box<dyn FnOnce() -> Node>,
   element_updaters: Vec<Box<dyn FnOnce(&Node)>>,
+  svg: bool,
   set_prop_heuristic: bool,
 }
 
 impl ElementBuilder {
-  pub fn tag(tag_name: impl Into<JsString>) -> Self {
+  pub fn tag(tag_name: &str) -> Self {
     let renderer_state = use_renderer_state();
-    let tag_name = tag_name.into();
+    let svg = {
+      if tag_name == "svg" {
+        true
+      } else {
+        renderer_state.get().svg
+      }
+    };
 
     Self {
-      create_element: Box::new(move || {
-        _create_element(&tag_name, renderer_state.get().svg)
+      create_element: Box::new({
+        let tag_name = tag_name.to_owned();
+        move || _create_element(&tag_name.into(), svg)
       }),
       element_updaters: vec![],
+      svg: {
+        if svg && tag_name == "foreignObject" {
+          false
+        } else {
+          svg
+        }
+      },
       set_prop_heuristic: true,
     }
   }
@@ -57,6 +79,7 @@ impl ElementBuilder {
       create_element: Box::new(move || {
         component::create_component(component).into()
       }),
+      svg: false,
       element_updaters: vec![],
       set_prop_heuristic: false,
     }
@@ -137,9 +160,18 @@ impl Template for ElementBuilder {
   fn build(self) -> Signal<TemplateNode> {
     let node = (self.create_element)();
 
-    for update in self.element_updaters {
-      update(&node);
-    }
+    provide_renderer_state(
+      |state| RendererState {
+        html_element: state.html_element.clone(),
+        svg: self.svg,
+        if_conditions: vec![].into(),
+      },
+      || {
+        for update in self.element_updaters {
+          update(&node);
+        }
+      },
+    );
 
     use_signal(TemplateNode::Node(node)).0
   }
