@@ -1,7 +1,11 @@
-const componentSym = Symbol("component");
+const sym = Symbol("component");
 const components = {};
 
 export const exportedComponents = {};
+
+export function camelCaseToKebabCase(str) {
+  return str.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
+}
 
 /**
  * @typedef {import("./prop.js").Prop} Prop
@@ -13,7 +17,7 @@ export const exportedComponents = {};
 export const into = (x) => x;
 export const withValue = (value, f) => f(value);
 
-export function getComponentClass(id, props, onSetup, onMount) {
+export function getComponentClass(id, tagName, props, onSetup, onMount) {
   if (components.hasOwnProperty(id)) {
     return components[id];
   }
@@ -33,25 +37,27 @@ export function getComponentClass(id, props, onSetup, onMount) {
 
   components[id] = class extends HTMLElement {
     static observedAttributes = observedAttributes;
-    [componentSym] = {};
+    static [sym] = { tagName };
+
+    [sym] = {};
 
     constructor(f) {
       super();
 
-      this[componentSym].shadowRoot = this.attachShadow({ mode: "open" });
-      this[componentSym].props = onSetup(this, f);
+      this[sym].shadowRoot = this.attachShadow({ mode: "open" });
+      this[sym].props = onSetup(this, f);
     }
 
     connectedCallback() {
-      this[componentSym].mountHandle = onMount(
-        this[componentSym].props,
+      this[sym].mountHandle = onMount(
+        this[sym].props,
         this,
-        this[componentSym].shadowRoot,
+        this[sym].shadowRoot,
       );
     }
 
     disconnectedCallback() {
-      this[componentSym].mountHandle?.free();
+      this[sym].mountHandle?.free();
     }
 
     attributeChangedCallback(name, _, value) {
@@ -82,4 +88,18 @@ export function createComponent(id, f) {
   }
 
   return new components[id](f);
+}
+
+export function defineComponents(prefix, ...componentList) {
+  if (componentList.length == 0) {
+    return defineComponents(prefix, ...Object.values(components));
+  }
+
+  for (const component of componentList) {
+    if (component.constructor == HTMLElement.constructor && sym in component) {
+      customElements.define(prefix + component[sym].tagName, component);
+    } else {
+      throw new Error(`Component is not a custom element created by sinho.`);
+    }
+  }
 }

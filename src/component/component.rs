@@ -8,7 +8,7 @@ use crate::{
   },
   template::{RendererState, Template},
 };
-use js_sys::{Array, Function, Reflect};
+use js_sys::{Array, Function, JsString, Reflect};
 use std::{
   any::{Any, type_name},
   cell::RefCell,
@@ -24,6 +24,9 @@ extern "C" {
   #[wasm_bindgen(reexport = "components", js_name = "exportedComponents")]
   type ExportedComponents;
 
+  #[wasm_bindgen(js_name = "camelCaseToKebabCase")]
+  fn camel_case_to_kebab_case(str: &str) -> JsString;
+
   #[wasm_bindgen(js_name = "into")]
   fn into_component_props(value: JsValue) -> __SinhoComponentProps;
 
@@ -36,6 +39,7 @@ extern "C" {
   #[wasm_bindgen(js_name = "getComponentClass")]
   fn _get_component_class(
     id: &str,
+    tag_name: &JsString,
     props: &Array,
     on_setup: &Function,
     on_mount: &Function,
@@ -46,12 +50,17 @@ extern "C" {
 
   #[wasm_bindgen(js_name = "createComponent")]
   fn _create_component(id: &str, f: Option<&Function>) -> HtmlElement;
+
+  #[wasm_bindgen(js_name = "defineComponents", reexport)]
+  type DefineComponents;
 }
 
 pub trait Component: Props {
-  fn tag_name() -> &'static str;
-
   fn render(self, html_element: &HtmlElement) -> impl Template;
+
+  fn tag_name() -> JsString {
+    camel_case_to_kebab_case(Self::struct_name())
+  }
 }
 
 #[derive(Default)]
@@ -138,6 +147,7 @@ where
 
   _get_component_class(
     type_name::<C>(),
+    &C::tag_name().into(),
     &props,
     Closure::<dyn Fn(HtmlElement, Option<Function>) -> JsValue>::own(
       move |el, f| on_setup(el, f).into(),

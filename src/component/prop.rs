@@ -421,6 +421,8 @@ where
 impl<T, J> Copy for Prop<T, J> {}
 
 pub trait Props: Default + Copy + 'static {
+  fn struct_name() -> &'static str;
+
   fn describe(&self) -> Vec<Box<dyn Setup>>;
 
   fn setup(&self, html_element: &HtmlElement) {

@@ -7,14 +7,13 @@
   </head>
   <body>
     <script type="module">
-      import { components } from "./pkg/sinho.js";
+      import { components, defineComponents } from "./pkg/sinho.js";
 
-      const { App, Counter } = components;
+      defineComponents("my-");
 
-      customElements.define("my-app", App);
-      customElements.define("my-counter", Counter);
-
-      document.body.append(new App());
+      const app = new components.App();
+      app.addEventListener("count-change", (evt) => console.log(evt));
+      document.body.append(app);
     </script>
   </body>
 </html>
