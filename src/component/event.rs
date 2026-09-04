@@ -1,7 +1,8 @@
 use crate::{
   Source,
   scope::{RefSignal, SignalLike, SignalRef},
-  use_ref, use_renderer_state,
+  template::use_renderer_state,
+  use_ref,
 };
 use js_sys::{Function, JsString};
 use std::{any::Any, fmt::Debug, marker::PhantomData, ops::Deref, rc::Rc};
@@ -28,14 +29,17 @@ extern "C" {
   #[wasm_bindgen(constructor)]
   fn create_rust_event(
     name: JsString,
-    detail: RustEventDetail,
+    detail: __SinhoRustEventDetail,
     bubbles: bool,
     cancelable: bool,
     composed: bool,
   ) -> _RustEvent;
 
   #[wasm_bindgen(method, js_name = "borrowDetail")]
-  fn borrow_detail(this: &_RustEvent, f: &mut dyn FnMut(&RustEventDetail));
+  fn borrow_detail(
+    this: &_RustEvent,
+    f: &mut dyn FnMut(&__SinhoRustEventDetail),
+  );
 
   #[wasm_bindgen(js_name = "createEvent")]
   fn create_event(name: Option<JsString>) -> JsValue;
@@ -192,9 +196,9 @@ where
 
 #[wasm_bindgen]
 #[derive(Debug, Clone)]
-struct RustEventDetail(Rc<dyn Any>);
+struct __SinhoRustEventDetail(Rc<dyn Any>);
 
-impl RustEventDetail {
+impl __SinhoRustEventDetail {
   pub fn new<T>(value: T) -> Self
   where
     T: 'static,
@@ -282,7 +286,7 @@ where
     Self {
       js: _RustEvent::create_rust_event(
         name,
-        RustEventDetail::new(opts.detail),
+        __SinhoRustEventDetail::new(opts.detail),
         opts.bubbles,
         opts.cancelable,
         opts.composed,
