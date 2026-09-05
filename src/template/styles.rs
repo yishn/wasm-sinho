@@ -330,7 +330,7 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/border-bottom-width)
     border_bottom_width, "borderBottomWidth";
-    /// The border-collapse CSS property sets whether cells inside a <table> have shared or separate borders.
+    /// The border-collapse CSS property sets whether cells inside a &lt;table&gt; have shared or separate borders.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/border-collapse)
     border_collapse, "borderCollapse";
@@ -454,7 +454,7 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/border-right-width)
     border_right_width, "borderRightWidth";
-    /// The border-spacing CSS property sets the distance between the borders of adjacent cells in a <table>. This property applies only when border-collapse is separate.
+    /// The border-spacing CSS property sets the distance between the borders of adjacent cells in a &lt;table&gt;. This property applies only when border-collapse is separate.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/border-spacing)
     border_spacing, "borderSpacing";
@@ -526,7 +526,7 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/break-inside)
     break_inside, "breakInside";
-    /// The caption-side CSS property puts the content of a table's <caption> on the specified side. The values are relative to the writing-mode of the table.
+    /// The caption-side CSS property puts the content of a table's &lt;caption&gt; on the specified side. The values are relative to the writing-mode of the table.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/caption-side)
     caption_side, "captionSide";
@@ -555,7 +555,7 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/color)
     color, "color";
-    /// The color-interpolation CSS property is used in SVG to specify which color space to use for <linearGradient> and <radialGradient> SVG elements.
+    /// The color-interpolation CSS property is used in SVG to specify which color space to use for &lt;linearGradient&gt; and &lt;radialGradient&gt; SVG elements.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/color-interpolation)
     color_interpolation, "colorInterpolation";
@@ -671,15 +671,15 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/cursor)
     cursor, "cursor";
-    /// The **`cx`** CSS property defines the x-axis center point of an SVG <circle> or <ellipse> element. If present, it overrides the element's cx attribute.
+    /// The **`cx`** CSS property defines the x-axis center point of an SVG &lt;circle&gt; or &lt;ellipse&gt; element. If present, it overrides the element's cx attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/cx)
     cx, "cx";
-    /// The **`cy`** CSS property defines the y-axis center point of an SVG <circle> or <ellipse> elements. If present, it overrides the element's cy attribute.
+    /// The **`cy`** CSS property defines the y-axis center point of an SVG &lt;circle&gt; or &lt;ellipse&gt; elements. If present, it overrides the element's cy attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/cy)
     cy, "cy";
-    /// The **`d`** CSS property defines a path to be drawn by the SVG <path> element. If present, it overrides the element's d attribute.
+    /// The **`d`** CSS property defines a path to be drawn by the SVG &lt;path&gt; element. If present, it overrides the element's d attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/d)
     d, "d";
@@ -699,7 +699,7 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/dynamic-range-limit)
     dynamic_range_limit, "dynamicRangeLimit";
-    /// The empty-cells CSS property sets whether borders and backgrounds appear around <table> cells that have no visible content.
+    /// The empty-cells CSS property sets whether borders and backgrounds appear around &lt;table&gt; cells that have no visible content.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/empty-cells)
     empty_cells, "emptyCells";
@@ -753,11 +753,11 @@ impl Styles {
     flex_wrap, "flexWrap";
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/float)
     float, "float";
-    /// The flood-color CSS property defines the color of the current filter primitive subregion in <feFlood> and <feDropShadow> elements within a <filter>. If present, it overrides the element's flood-color attribute.
+    /// The flood-color CSS property defines the color of the current filter primitive subregion in &lt;feFlood&gt; and &lt;feDropShadow&gt; elements within a &lt;filter&gt;. If present, it overrides the element's flood-color attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/flood-color)
     flood_color, "floodColor";
-    /// The flood-opacity CSS property defines the opacity of the current filter primitive subregion in <feFlood> and <feDropShadow> elements within a <filter>. If present, it overrides the element's flood-opacity attribute.
+    /// The flood-opacity CSS property defines the opacity of the current filter primitive subregion in &lt;feFlood&gt; and &lt;feDropShadow&gt; elements within a &lt;filter&gt;. If present, it overrides the element's flood-opacity attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/flood-opacity)
     flood_opacity, "floodOpacity";
@@ -789,7 +789,7 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/font-palette)
     font_palette, "fontPalette";
-    /// The font-size CSS property sets the size of the font. Changing the font size also updates the sizes of the font size-relative <length> units, such as em, ex, and so forth.
+    /// The font-size CSS property sets the size of the font. Changing the font size also updates the sizes of the font size-relative &lt;length&gt; units, such as em, ex, and so forth.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/font-size)
     font_size, "fontSize";
@@ -1015,7 +1015,7 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/letter-spacing)
     letter_spacing, "letterSpacing";
-    /// The lighting-color CSS property defines the color of the light source for the <feDiffuseLighting> and <feSpecularLighting> SVG lighting filter primitives within an SVG <filter>. If present, it overrides the element's lighting-color attribute.
+    /// The lighting-color CSS property defines the color of the light source for the &lt;feDiffuseLighting&gt; and &lt;feSpecularLighting&gt; SVG lighting filter primitives within an SVG &lt;filter&gt;. If present, it overrides the element's lighting-color attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/lighting-color)
     lighting_color, "lightingColor";
@@ -1087,23 +1087,23 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/margin-top)
     margin_top, "marginTop";
-    /// The **`marker`** CSS property points to a marker that will be drawn on the first, middle, and last vertices of the element's path; that is, at all of its vertices. The marker must have been defined using an SVG <marker> element, and can only be referenced with a <url> value. The value of the CSS property overrides any values of the marker-start, marker, and marker-end attributes in the SVG.
+    /// The **`marker`** CSS property points to a marker that will be drawn on the first, middle, and last vertices of the element's path; that is, at all of its vertices. The marker must have been defined using an SVG &lt;marker&gt; element, and can only be referenced with a &lt;url&gt; value. The value of the CSS property overrides any values of the marker-start, marker, and marker-end attributes in the SVG.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/marker)
     marker, "marker";
-    /// The marker-end CSS property points to a marker that will be drawn on the last vertex of the element's path; that is, at its ending vertex. The marker must have been defined using an SVG <marker> element, and can only be referenced with a <url> value. The value of the CSS property overrides any values of the marker-end attribute in the SVG.
+    /// The marker-end CSS property points to a marker that will be drawn on the last vertex of the element's path; that is, at its ending vertex. The marker must have been defined using an SVG &lt;marker&gt; element, and can only be referenced with a &lt;url&gt; value. The value of the CSS property overrides any values of the marker-end attribute in the SVG.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/marker-end)
     marker_end, "markerEnd";
-    /// The marker-mid CSS property points to a marker that will be drawn on the middle vertices of the element's path; that is, at each of its vertices between the start and end vertices. The marker must have been defined using an SVG <marker> element, and can only be referenced with a <url> value. The value of the CSS property overrides any values of the marker-mid attribute in the SVG.
+    /// The marker-mid CSS property points to a marker that will be drawn on the middle vertices of the element's path; that is, at each of its vertices between the start and end vertices. The marker must have been defined using an SVG &lt;marker&gt; element, and can only be referenced with a &lt;url&gt; value. The value of the CSS property overrides any values of the marker-mid attribute in the SVG.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/marker-mid)
     marker_mid, "markerMid";
-    /// The marker-start CSS property points to a marker that will be drawn on the first vertex of the element's path; that is, at its starting vertex. The marker must have been defined using an SVG <marker> element, and can only be referenced with a <url> value. The value of the CSS property overrides any values of the marker-start attribute in the SVG.
+    /// The marker-start CSS property points to a marker that will be drawn on the first vertex of the element's path; that is, at its starting vertex. The marker must have been defined using an SVG &lt;marker&gt; element, and can only be referenced with a &lt;url&gt; value. The value of the CSS property overrides any values of the marker-start attribute in the SVG.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/marker-start)
     marker_start, "markerStart";
-    /// The **`mask`** CSS shorthand property hides an element (partially or fully) by masking or clipping a specified area of the image. It is a shorthand for all the mask-* properties. The property accepts one or more comma-separated values, where each value corresponds to a <mask-layer>.
+    /// The **`mask`** CSS shorthand property hides an element (partially or fully) by masking or clipping a specified area of the image. It is a shorthand for all the mask-* properties. The property accepts one or more comma-separated values, where each value corresponds to a &lt;mask-layer&gt;.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/mask)
     mask, "mask";
@@ -1123,7 +1123,7 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/mask-mode)
     mask_mode, "maskMode";
-    /// The mask-origin CSS property sets the origin of a mask. This property determines the mask positioning area: the area within which a mask image is positioned. HTML elements can have masks contained within their content border box, padding box, or content box, whereas SVG elements (which don't have the associated CSS layout boxes) can have masks contained inside their fill, stroke, or view box. For elements rendered as multiple boxes, such as a <span> of text that spans more than one line, the mask-origin property specifies which boxes the box-decoration-break property operates on to determine the mask positioning area.
+    /// The mask-origin CSS property sets the origin of a mask. This property determines the mask positioning area: the area within which a mask image is positioned. HTML elements can have masks contained within their content border box, padding box, or content box, whereas SVG elements (which don't have the associated CSS layout boxes) can have masks contained inside their fill, stroke, or view box. For elements rendered as multiple boxes, such as a &lt;span&gt; of text that spans more than one line, the mask-origin property specifies which boxes the box-decoration-break property operates on to determine the mask positioning area.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/mask-origin)
     mask_origin, "maskOrigin";
@@ -1139,7 +1139,7 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/mask-size)
     mask_size, "maskSize";
-    /// The mask-type CSS property applies to the SVG <mask> element. It defines whether to use the luminance (brightness) or alpha (transparency) content of the mask. This property may be overridden by the mask-mode property. The mask-type property has no effect on image or gradient masks.
+    /// The mask-type CSS property applies to the SVG &lt;mask&gt; element. It defines whether to use the luminance (brightness) or alpha (transparency) content of the mask. This property may be overridden by the mask-mode property. The mask-type property has no effect on image or gradient masks.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/mask-type)
     mask_type, "maskType";
@@ -1191,7 +1191,7 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/mix-blend-mode)
     mix_blend_mode, "mixBlendMode";
-    /// The object-fit CSS property sets how the content of a replaced element, such as an <img> or <video>, should be resized to fit its container.
+    /// The object-fit CSS property sets how the content of a replaced element, such as an &lt;img&gt; or &lt;video&gt;, should be resized to fit its container.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/object-fit)
     object_fit, "objectFit";
@@ -1430,11 +1430,11 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/print-color-adjust)
     print_color_adjust, "printColorAdjust";
-    /// The CSS **`quotes`** property sets how the browser should render quotation marks that are automatically added to the HTML <q> element or added using the open-quotes or close-quotes (or omitted using the no-open-quote and no-close-quote) values of the of the CSS content property.
+    /// The CSS **`quotes`** property sets how the browser should render quotation marks that are automatically added to the HTML &lt;q&gt; element or added using the open-quotes or close-quotes (or omitted using the no-open-quote and no-close-quote) values of the of the CSS content property.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/quotes)
     quotes, "quotes";
-    /// The **`r`** CSS property defines the radius of a circle. It can only be used with the SVG <circle> element. If present, it overrides the circle's r attribute.
+    /// The **`r`** CSS property defines the radius of a circle. It can only be used with the SVG &lt;circle&gt; element. If present, it overrides the circle's r attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/r)
     r, "r";
@@ -1462,11 +1462,11 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/ruby-position)
     ruby_position, "rubyPosition";
-    /// The **`rx`** CSS property defines the x-axis, or horizontal, radius of an SVG <ellipse> and the horizontal curve of the corners of an SVG <rect> rectangle. If present, it overrides the shape's rx attribute.
+    /// The **`rx`** CSS property defines the x-axis, or horizontal, radius of an SVG &lt;ellipse&gt; and the horizontal curve of the corners of an SVG &lt;rect&gt; rectangle. If present, it overrides the shape's rx attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/rx)
     rx, "rx";
-    /// The **`ry`** CSS property defines the y-axis, or vertical, radius of an SVG <ellipse> and the vertical curve of the corners of an SVG <rect> rectangle. If present, it overrides the shape's ry attribute.
+    /// The **`ry`** CSS property defines the y-axis, or vertical, radius of an SVG &lt;ellipse&gt; and the vertical curve of the corners of an SVG &lt;rect&gt; rectangle. If present, it overrides the shape's ry attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/ry)
     ry, "ry";
@@ -1614,19 +1614,19 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/shape-outside)
     shape_outside, "shapeOutside";
-    /// The shape-rendering CSS property provides hints to the renderer about what tradeoffs to make when rendering shapes like paths, circles, or rectangles. It only has an effect on the <circle>, <ellipse>, <line>, <path>, <polygon>, <polyline>, and <rect> elements. If explicitly declared, the value of the CSS property overrides the any values of the element's shape-rendering attribute.
+    /// The shape-rendering CSS property provides hints to the renderer about what tradeoffs to make when rendering shapes like paths, circles, or rectangles. It only has an effect on the &lt;circle&gt;, &lt;ellipse&gt;, &lt;line&gt;, &lt;path&gt;, &lt;polygon&gt;, &lt;polyline&gt;, and &lt;rect&gt; elements. If explicitly declared, the value of the CSS property overrides the any values of the element's shape-rendering attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/shape-rendering)
     shape_rendering, "shapeRendering";
-    /// The stop-color CSS property defines the color to use for an SVG <stop> element within a gradient. If present, it overrides the element's stop-color attribute.
+    /// The stop-color CSS property defines the color to use for an SVG &lt;stop&gt; element within a gradient. If present, it overrides the element's stop-color attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/stop-color)
     stop_color, "stopColor";
-    /// The stop-opacity CSS property defines the opacity of a given color gradient stop in the SVG <stop> element within an SVG gradient. If present, it overrides the element's stop-opacity attribute.
+    /// The stop-opacity CSS property defines the opacity of a given color gradient stop in the SVG &lt;stop&gt; element within an SVG gradient. If present, it overrides the element's stop-opacity attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/stop-opacity)
     stop_opacity, "stopOpacity";
-    /// The **`stroke`** CSS property defines the color or SVG paint server used to draw an element's stroke. As such, stroke only has an effect on elements that can be given a stroke (for example, <rect> or <ellipse>); see the page on the SVG stroke attribute for a complete list. When declared, the CSS value overrides any value of the element's stroke SVG attribute.
+    /// The **`stroke`** CSS property defines the color or SVG paint server used to draw an element's stroke. As such, stroke only has an effect on elements that can be given a stroke (for example, &lt;rect&gt; or &lt;ellipse&gt;); see the page on the SVG stroke attribute for a complete list. When declared, the CSS value overrides any value of the element's stroke SVG attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/stroke)
     stroke, "stroke";
@@ -1662,7 +1662,7 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/tab-size)
     tab_size, "tabSize";
-    /// The table-layout CSS property sets the algorithm used to lay out <table> cells, rows, and columns.
+    /// The table-layout CSS property sets the algorithm used to lay out &lt;table&gt; cells, rows, and columns.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/table-layout)
     table_layout, "tableLayout";
@@ -1730,7 +1730,7 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/text-emphasis-color)
     text_emphasis_color, "textEmphasisColor";
-    /// The text-emphasis-position CSS property sets where emphasis marks are drawn. Similar to the text rendered by the <ruby> HTML element, if there isn't enough room for emphasis marks, the line height is increased.
+    /// The text-emphasis-position CSS property sets where emphasis marks are drawn. Similar to the text rendered by the &lt;ruby&gt; HTML element, if there isn't enough room for emphasis marks, the line height is increased.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/text-emphasis-position)
     text_emphasis_position, "textEmphasisPosition";
@@ -1874,7 +1874,7 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/view-timeline-name)
     view_timeline_name, "viewTimelineName";
-    /// The view-transition-class CSS property provides the selected elements with an identifying class (a <custom-ident>), providing an additional method of styling the view transitions for those elements.
+    /// The view-transition-class CSS property provides the selected elements with an identifying class (a &lt;custom-ident&gt;), providing an additional method of styling the view transitions for those elements.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/view-transition-class)
     view_transition_class, "viewTransitionClass";
@@ -1882,7 +1882,7 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/view-transition-name)
     view_transition_name, "viewTransitionName";
-    /// The **`visibility`** CSS property shows or hides an element without changing the layout of a document. The property can also hide rows or columns in a <table>.
+    /// The **`visibility`** CSS property shows or hides an element without changing the layout of a document. The property can also hide rows or columns in a &lt;table&gt;.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/visibility)
     visibility, "visibility";
@@ -2202,11 +2202,11 @@ impl Styles {
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/writing-mode)
     writing_mode, "writingMode";
-    /// The **`x`** CSS property defines the x-axis coordinate of the top left corner of the SVG <rect> shape, <image> image, <foreignObject> viewport or nested <svg> viewport relative to the nearest <svg> ancestor's user coordinate system. If present, it overrides the element's x attribute.
+    /// The **`x`** CSS property defines the x-axis coordinate of the top left corner of the SVG &lt;rect&gt; shape, &lt;image&gt; image, &lt;foreignObject&gt; viewport or nested &lt;svg&gt; viewport relative to the nearest &lt;svg&gt; ancestor's user coordinate system. If present, it overrides the element's x attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/x)
     x, "x";
-    /// The **`y`** CSS property defines the y-axis coordinate of the top left corner of the SVG <rect> shape, <image> image, <foreignObject> viewport and nested <svg> viewport relative to the nearest <svg> ancestor's user coordinate system. If present, it overrides the element's y attribute.
+    /// The **`y`** CSS property defines the y-axis coordinate of the top left corner of the SVG &lt;rect&gt; shape, &lt;image&gt; image, &lt;foreignObject&gt; viewport and nested &lt;svg&gt; viewport relative to the nearest &lt;svg&gt; ancestor's user coordinate system. If present, it overrides the element's y attribute.
     ///
     /// [MDN Reference](https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/y)
     y, "y";
