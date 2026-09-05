@@ -1,4 +1,4 @@
-use crate::{SignalLike, Source, scope::SignalRef};
+use crate::{IntoSignalLike, SignalLike, Source, scope::SignalRef};
 
 pub trait Classname {
   fn append_to(&self, string: &mut String);
@@ -33,10 +33,11 @@ pub struct Classnames {
 }
 
 impl Classnames {
-  pub fn push<T>(&mut self, value: impl SignalLike<Target = T> + 'static)
+  pub fn push<T>(&mut self, value: impl IntoSignalLike<Target = T> + 'static)
   where
     T: Classname + 'static,
   {
+    let value = value.into_signal_like();
     self
       .values
       .push(Box::new(move |string| value.get().append_to(string)));

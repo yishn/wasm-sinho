@@ -1,6 +1,6 @@
 use super::{Template, TemplateNode, use_renderer_state};
 use crate::{
-  SignalLike,
+  IntoSignalLike, SignalLike,
   scope::{Signal, use_memo_eq, use_subscope},
   use_effect_with_deps, use_signal,
 };
@@ -21,9 +21,9 @@ pub struct If {
 }
 
 impl If {
-  pub fn new(condition: impl SignalLike<Target = bool> + 'static) -> Self {
+  pub fn new(condition: impl IntoSignalLike<Target = bool> + 'static) -> Self {
     Self {
-      condition: Rc::new(condition),
+      condition: Rc::new(condition.into_signal_like()),
       children: None,
     }
   }
@@ -54,9 +54,9 @@ pub struct ElseIf {
 }
 
 impl ElseIf {
-  pub fn new(condition: impl SignalLike<Target = bool> + 'static) -> Self {
+  pub fn new(condition: impl IntoSignalLike<Target = bool> + 'static) -> Self {
     Self {
-      condition: Rc::new(condition),
+      condition: Rc::new(condition.into_signal_like()),
       children: None,
     }
   }
@@ -161,7 +161,7 @@ impl Else {
 impl Template for Else {
   fn build(&self) -> Signal<TemplateNode> {
     ElseIf {
-      condition: Rc::new(true),
+      condition: Rc::new(|| true),
       children: self.children.clone(),
     }
     .build()

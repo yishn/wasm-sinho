@@ -5,7 +5,8 @@ use super::{
 use crate::{
   Component, Source, component,
   scope::{
-    RefSignal, Signal, SignalLike, use_batch, use_effect, use_effect_once,
+    IntoSignalLike, RefSignal, Signal, SignalLike, use_batch, use_effect,
+    use_effect_once,
   },
   use_signal,
 };
@@ -36,11 +37,11 @@ extern "C" {
   fn set_prop(node: &Node, name: &JsString, value: &JsValue, heuristic: bool);
 }
 
-pub trait ToJs {
+pub trait ToJsValue {
   fn to_js(&self) -> JsValue;
 }
 
-impl ToJs for String {
+impl ToJsValue for String {
   fn to_js(&self) -> JsValue {
     (&*self).into()
   }
@@ -49,7 +50,7 @@ impl ToJs for String {
 macro_rules! impl_for_clone {
   ($($T:ty $(,)?)*) => {
     $(
-      impl ToJs for $T {
+      impl ToJsValue for $T {
         fn to_js(&self) -> JsValue {
           self.clone().into()
         }
@@ -61,12 +62,12 @@ macro_rules! impl_for_clone {
 impl_for_clone! {
   bool,
   f32, f64, i8, u8, i16, u16, i32, u32,
-  JsValue, Boolean, Number, Object,
+  JsValue, JsString, Boolean, Number, Object,
 }
 
-impl<T> ToJs for Option<T>
+impl<T> ToJsValue for Option<T>
 where
-  T: ToJs,
+  T: ToJsValue,
 {
   fn to_js(&self) -> JsValue {
     match self {
@@ -168,13 +169,13 @@ impl ElementBuilder {
   pub fn set<T>(
     mut self,
     prop: impl Into<JsString>,
-    value: impl SignalLike<Target = T> + 'static,
+    value: impl IntoSignalLike<Target = T>,
   ) -> Self
   where
-    T: ToJs + 'static,
+    T: ToJsValue + 'static,
   {
     let prop = prop.into();
-    let value = Rc::new(value);
+    let value = Rc::new(value.into_signal_like());
 
     self.element_updaters.push(Box::new(move |node| {
       let node = node.clone();

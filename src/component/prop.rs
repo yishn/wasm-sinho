@@ -1,8 +1,6 @@
 use super::Setup;
 use crate::{
-  Source,
-  scope::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
-  use_ref, use_signal,
+  IntoSignalLike, Source, scope::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter}, use_ref, use_signal,
 };
 use js_sys::{
   Boolean, Function, JsGeneric, JsNullable, JsString, Number, Object,
@@ -294,7 +292,8 @@ where
     }
   }
 
-  pub fn set(&self, value: impl SignalLike<Target = T> + 'static) {
+  pub fn set(&self, value: impl IntoSignalLike<Target = T> + 'static) {
+    let value = value.into_signal_like();
     self.value.force_set(value);
   }
 

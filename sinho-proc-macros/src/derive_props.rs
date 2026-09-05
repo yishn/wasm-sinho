@@ -58,7 +58,7 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
             #(#docs)*
             pub fn #field_name(
               self,
-              value: impl ::sinho::scope::SignalLike<
+              value: impl ::sinho::scope::IntoSignalLike<
                 Target = <#field_type as ::sinho::scope::SignalLike>::Target
               > + 'static
             ) -> Self {

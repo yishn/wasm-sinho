@@ -1,5 +1,5 @@
 use crate::{
-  scope::{Signal, SignalLike, use_effect},
+  scope::{Signal, SignalLike, IntoSignalLike, use_effect},
   use_signal,
 };
 use js_sys::JsString;
@@ -91,18 +91,18 @@ impl_into_template_for_tuples!(
 
 impl<S> Template for S
 where
-  S: SignalLike + Clone + 'static,
+  S: IntoSignalLike + Clone + 'static,
   S::Target: Display,
 {
   fn build(&self) -> Signal<TemplateNode> {
     let node = create_text_node();
-    let this = self.clone();
+    let signal = self.clone().into_signal_like();
 
     use_effect({
       let node = node.clone();
 
       move || {
-        let text_content = this.get().to_string().into();
+        let text_content = signal.get().to_string().into();
         set_text_content(&node, &text_content);
       }
     });

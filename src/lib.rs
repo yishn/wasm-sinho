@@ -11,7 +11,7 @@ pub use component::{
   RustEvent, use_effect, use_effect_once, use_effect_with_deps,
 };
 pub use scope::{
-  SignalLike, Source, flush_batch, use_batch, use_memo, use_memo_eq, use_ref,
-  use_signal,
+  IntoSignalLike, SignalLike, Source, flush_batch, use_batch, use_memo,
+  use_memo_eq, use_ref, use_signal,
 };
 pub use template::{Else, ElseIf, If, Styles, Template};

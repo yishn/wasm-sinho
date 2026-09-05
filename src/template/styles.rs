@@ -1,6 +1,6 @@
-use super::ToJs;
-use crate::SignalLike;
-use js_sys::JsString;
+use super::ToJsValue;
+use crate::{IntoSignalLike, SignalLike};
+use js_sys::{JsString, Number};
 use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
 use web_sys::Node;
 
@@ -10,11 +10,9 @@ extern "C" {
   fn set_style(element: &Node, style: &JsString, value: &JsValue);
 }
 
-pub trait StyleValue: ToJs {}
+pub trait StyleValue: ToJsValue {}
 
-impl StyleValue for String {}
-
-macro_rules! impl_style_value_for_numbers {
+macro_rules! impl_style_value {
   ($( $T:ty ),* $(,)?) => {
     $(
       impl StyleValue for $T {}
@@ -22,9 +20,9 @@ macro_rules! impl_style_value_for_numbers {
   };
 }
 
-impl_style_value_for_numbers! {
-  f32, f64,
-  i8, i16, i32, u8, u16, u32,
+impl_style_value! {
+  String, JsString,
+  Number, f32, f64, i8, i16, i32, u8, u16, u32,
 }
 
 impl<T> StyleValue for Option<T> where T: StyleValue {}
@@ -42,12 +40,13 @@ impl Styles {
   pub fn set<T>(
     mut self,
     style: impl Into<JsString> + 'static,
-    value: impl SignalLike<Target = T> + 'static,
+    value: impl IntoSignalLike<Target = T> + 'static,
   ) -> Self
   where
     T: StyleValue + 'static,
   {
     let style = style.into();
+    let value = value.into_signal_like();
 
     self.element_updaters.push(Box::new(move |node| {
       set_style(node, &style, &value.get().to_js());
@@ -60,7 +59,7 @@ macro_rules! impl_styles_fn {
   ($( $(#[$attr:meta])* $ident:ident, $str:literal; )*) => {
     $(
       $(#[$attr])*
-      pub fn $ident<T>(self, value: impl SignalLike<Target = T> + 'static) -> Self
+      pub fn $ident<T>(self, value: impl IntoSignalLike<Target = T> + 'static) -> Self
       where
         T: StyleValue + 'static,
       {
