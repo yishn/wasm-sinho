@@ -335,10 +335,14 @@ where
   where
     T: PartialEq,
   {
-    let signal_ref = self.0.inner.read();
-    let current_value = signal_ref.value.downcast_ref::<T>().unwrap_throw();
+    let eq = {
+      let signal_ref = self.0.inner.read();
+      let current_value = signal_ref.value.downcast_ref::<T>().unwrap_throw();
 
-    if &value != current_value {
+      &value == current_value
+    };
+
+    if !eq {
       self.set(value);
     } else {
       self.set_silently(value);
@@ -543,7 +547,7 @@ where
     if first_time {
       memo_setter.force_set(f());
     } else {
-      memo_setter.set(f());
+      memo_setter.set_eq(f());
     }
 
     first_time = false;
