@@ -14,35 +14,33 @@ extern "C" {
   fn create_anchor() -> Node;
 }
 
-#[derive(Debug)]
-pub struct If<S, T> {
-  condition: Rc<S>,
-  children: Option<Rc<T>>,
+#[derive(Clone)]
+pub struct If {
+  condition: Rc<dyn SignalLike<Target = bool>>,
+  children: Option<Rc<dyn Template>>,
 }
 
-impl<S, T> If<S, T>
-where
-  S: SignalLike<Target = bool> + 'static,
-  T: Template,
-{
-  pub fn new(condition: S) -> Self {
+impl If {
+  pub fn new<S>(condition: S) -> Self
+  where
+    S: SignalLike<Target = bool> + 'static,
+  {
     Self {
       condition: Rc::new(condition),
       children: None,
     }
   }
 
-  pub fn children(mut self, children: T) -> Self {
+  pub fn children<T>(mut self, children: T) -> Self
+  where
+    T: Template + 'static,
+  {
     self.children = Some(Rc::new(children));
     self
   }
 }
 
-impl<S, T> Template for If<S, T>
-where
-  S: SignalLike<Target = bool> + 'static,
-  T: Template,
-{
+impl Template for If {
   fn build(&self) -> Signal<TemplateNode> {
     let renderer_state = use_renderer_state();
     renderer_state.get().if_conditions.borrow_mut().clear();
@@ -55,35 +53,33 @@ where
   }
 }
 
-#[derive(Debug)]
-pub struct ElseIf<S, T> {
-  condition: Rc<S>,
-  children: Option<Rc<T>>,
+#[derive(Clone)]
+pub struct ElseIf {
+  condition: Rc<dyn SignalLike<Target = bool>>,
+  children: Option<Rc<dyn Template>>,
 }
 
-impl<S, T> ElseIf<S, T>
-where
-  S: SignalLike<Target = bool> + 'static,
-  T: Template,
-{
-  pub fn new(condition: S) -> Self {
+impl ElseIf {
+  pub fn new<S>(condition: S) -> Self
+  where
+    S: SignalLike<Target = bool> + 'static,
+  {
     Self {
       condition: Rc::new(condition),
       children: None,
     }
   }
 
-  pub fn children(mut self, children: T) -> Self {
+  pub fn children<T>(mut self, children: T) -> Self
+  where
+    T: Template + 'static,
+  {
     self.children = Some(Rc::new(children));
     self
   }
 }
 
-impl<S, T> Template for ElseIf<S, T>
-where
-  S: SignalLike<Target = bool> + 'static,
-  T: Template,
-{
+impl Template for ElseIf {
   fn build(&self) -> Signal<TemplateNode> {
     let renderer_state = use_renderer_state();
     let prev_conditions = renderer_state.get().if_conditions.borrow().clone();
@@ -158,29 +154,26 @@ where
   }
 }
 
-#[derive(Debug)]
-pub struct Else<T> {
-  children: Option<Rc<T>>,
+#[derive(Clone)]
+pub struct Else {
+  children: Option<Rc<dyn Template>>,
 }
 
-impl<T> Else<T>
-where
-  T: Template,
-{
+impl Else {
   pub fn new() -> Self {
     Self { children: None }
   }
 
-  pub fn children(mut self, children: T) -> Self {
+  pub fn children<T>(mut self, children: T) -> Self
+  where
+    T: Template + 'static,
+  {
     self.children = Some(Rc::new(children));
     self
   }
 }
 
-impl<T> Template for Else<T>
-where
-  T: Template,
-{
+impl Template for Else {
   fn build(&self) -> Signal<TemplateNode> {
     ElseIf {
       condition: Rc::new(true),
