@@ -4,6 +4,10 @@ export function createElement(tagName, svg) {
     : document.createElementNS("http://www.w3.org/2000/svg", tagName);
 }
 
+export function createAnchor() {
+  document.createComment("");
+}
+
 export function addEventListener(node, name, listener) {
   node.addEventListener(name, listener);
 }

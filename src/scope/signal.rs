@@ -527,10 +527,11 @@ where
   RefSignal(signal, signal_setter)
 }
 
-/// Creates a derived signal that updates when values read by `f` change.
-pub fn use_memo<T>(mut f: impl FnMut() -> T + 'static) -> Signal<T>
+pub fn use_memo_eq<T>(
+  mut f: impl FnMut() -> T + 'static,
+) -> impl SignalLike<Target = T> + Copy + 'static
 where
-  T: 'static,
+  T: PartialEq + 'static,
 {
   let (memo, memo_setter) = use_signal(None::<T>);
   let (memo, memo_setter) =
@@ -549,4 +550,22 @@ where
   });
 
   memo
+}
+
+struct NotEq<T>(T);
+
+impl<T> PartialEq for NotEq<T> {
+  fn eq(&self, _: &Self) -> bool {
+    false
+  }
+}
+
+/// Creates a derived signal that updates when values read by `f` change.
+pub fn use_memo<T>(
+  mut f: impl FnMut() -> T + 'static,
+) -> impl SignalLike<Target = T> + Copy + 'static
+where
+  T: 'static,
+{
+  use_memo_eq(move || NotEq(f())).map(|x| &x.0)
 }

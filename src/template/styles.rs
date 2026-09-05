@@ -51,7 +51,7 @@ where
 
 #[derive(Default)]
 pub struct Styles {
-  pub(super) element_updaters: Vec<Box<dyn FnOnce(&Node)>>,
+  pub(super) element_updaters: Vec<Box<dyn Fn(&Node)>>,
 }
 
 impl Styles {
@@ -67,8 +67,10 @@ impl Styles {
   where
     T: StyleValue + 'static,
   {
+    let style = style.into();
+
     self.element_updaters.push(Box::new(move |node| {
-      set_style(node, &style.into(), &value.get().to_js());
+      set_style(node, &style, &value.get().to_js());
     }));
     self
   }

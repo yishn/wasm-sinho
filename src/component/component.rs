@@ -176,7 +176,7 @@ where
 }
 
 pub(crate) fn create_component<C>(
-  f: impl FnOnce() -> C + 'static,
+  f: impl Fn() -> C + 'static,
 ) -> HtmlElement
 where
   C: Component,

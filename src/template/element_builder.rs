@@ -10,7 +10,7 @@ use crate::{
   use_signal,
 };
 use js_sys::{Function, JsString};
-use std::ops::Deref;
+use std::{ops::Deref, rc::Rc};
 use wasm_bindgen::{
   JsCast, JsValue, UnwrapThrowExt,
   convert::FromWasmAbi,
@@ -37,8 +37,8 @@ extern "C" {
 }
 
 pub struct ElementBuilder {
-  create_element: Box<dyn FnOnce() -> Node>,
-  element_updaters: Vec<Box<dyn FnOnce(&Node)>>,
+  create_element: Box<dyn Fn() -> Node>,
+  element_updaters: Vec<Box<dyn Fn(&Node)>>,
   svg: bool,
   set_prop_heuristic: bool,
 }
@@ -56,8 +56,8 @@ impl ElementBuilder {
 
     Self {
       create_element: Box::new({
-        let tag_name = tag_name.to_owned();
-        move || _create_element(&tag_name.into(), svg)
+        let tag_name = tag_name.to_owned().into();
+        move || _create_element(&tag_name, svg)
       }),
       element_updaters: vec![],
       svg: {
@@ -71,13 +71,16 @@ impl ElementBuilder {
     }
   }
 
-  pub fn component<C>(component: impl FnOnce() -> C + 'static) -> Self
+  pub fn component<C>(component: impl Fn() -> C + 'static) -> Self
   where
     C: Component,
   {
+    let component = Rc::new(component);
+
     Self {
       create_element: Box::new(move || {
-        component::create_component(component).into()
+        let component = component.clone();
+        component::create_component(move || component()).into()
       }),
       svg: false,
       element_updaters: vec![],
@@ -111,13 +114,15 @@ impl ElementBuilder {
     value: impl SignalLike<Target = JsValue> + 'static,
   ) -> Self {
     let prop = prop.into();
+    let value = Rc::new(value);
 
     self.element_updaters.push(Box::new(move |node| {
       let node = node.clone();
       let prop = prop.clone();
+      let value = value.clone();
 
       use_effect(move || {
-        set_prop(&node, &prop, &*value.get(), self.set_prop_heuristic);
+        set_prop(&node, &prop, &*(*value).get(), self.set_prop_heuristic);
       });
     }));
     self
@@ -126,21 +131,24 @@ impl ElementBuilder {
   pub fn on<E>(
     mut self,
     event: impl Into<JsString>,
-    mut f: impl FnMut(E) + 'static,
+    f: impl Fn(E) + 'static,
   ) -> Self
   where
     E: FromWasmAbi + AsRef<Event>,
   {
     let event = event.into();
+    let f = Rc::new(f);
 
     self.element_updaters.push(Box::new(move |node| {
       let node = node.clone();
       let event = event.clone();
+      let f = f.clone();
 
       use_effect_once(move || {
-        let listener = Closure::own(move |evt| use_batch(|| f(evt)))
-          .into_js_value()
-          .unchecked_into::<Function>();
+        let listener =
+          Closure::<dyn FnMut(E)>::own(move |evt| use_batch(|| f(evt)))
+            .into_js_value()
+            .unchecked_into::<Function>();
 
         add_event_listener(&node, &event, &listener);
 
@@ -161,7 +169,7 @@ impl ElementBuilder {
 }
 
 impl Template for ElementBuilder {
-  fn build(self) -> Signal<TemplateNode> {
+  fn build(&self) -> Signal<TemplateNode> {
     let node = (self.create_element)();
 
     provide_renderer_state(
@@ -171,7 +179,7 @@ impl Template for ElementBuilder {
         if_conditions: vec![].into(),
       },
       || {
-        for update in self.element_updaters {
+        for update in &self.element_updaters {
           update(&node);
         }
       },

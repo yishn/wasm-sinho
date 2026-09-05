@@ -38,12 +38,24 @@ impl<'a> IntoIterator for &'a TemplateNode {
   }
 }
 
+impl From<Node> for TemplateNode {
+  fn from(node: Node) -> Self {
+    TemplateNode::Node(node)
+  }
+}
+
+impl From<Vec<Signal<TemplateNode>>> for TemplateNode {
+  fn from(template_nodes: Vec<Signal<TemplateNode>>) -> Self {
+    TemplateNode::Fragment(template_nodes)
+  }
+}
+
 pub trait Template: 'static {
-  fn build(self) -> Signal<TemplateNode>;
+  fn build(&self) -> Signal<TemplateNode>;
 }
 
 impl Template for () {
-  fn build(self) -> Signal<TemplateNode> {
+  fn build(&self) -> Signal<TemplateNode> {
     use_signal(TemplateNode::Fragment(vec![])).0
   }
 }
@@ -56,7 +68,7 @@ macro_rules! impl_into_template_for_tuples {
     where
       $( $A: Template, )+
     {
-      fn build(self) -> Signal<TemplateNode> {
+      fn build(&self) -> Signal<TemplateNode> {
         let ($( $A, )+) = self;
         use_signal(TemplateNode::Fragment(vec![$( $A.build() ),+])).0
       }
@@ -79,17 +91,18 @@ impl_into_template_for_tuples!(
 
 impl<S> Template for S
 where
-  S: SignalLike + 'static,
+  S: SignalLike + Clone + 'static,
   S::Target: Display,
 {
-  fn build(self) -> Signal<TemplateNode> {
+  fn build(&self) -> Signal<TemplateNode> {
     let node = create_text_node();
+    let this = self.clone();
 
     use_effect({
       let node = node.clone();
 
       move || {
-        let text_content = self.get().to_string().into();
+        let text_content = this.get().to_string().into();
         set_text_content(&node, &text_content);
       }
     });
