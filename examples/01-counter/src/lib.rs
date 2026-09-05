@@ -5,8 +5,8 @@ use sinho::{
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::UnwrapThrowExt;
-use web_sys::HtmlElement;
 use web_sys::HtmlInputElement;
+use web_sys::console;
 
 #[derive(Props, Debug, Clone, Copy)]
 struct Counter {
@@ -29,11 +29,15 @@ impl Default for Counter {
 }
 
 impl Component for Counter {
-  fn render(self, _: &HtmlElement) -> impl Template {
-    (
-      h!(h1).children(self.greeting),
-      h!(p).children(("Counter: ", self.count)),
-    )
+  fn render(self) -> impl Template {
+    h!(self)
+      .on::<web_sys::Event>("click", |_| {
+        console::log_1(&"Counter clicked!".into());
+      })
+      .children((
+        h!(h1).children(self.greeting),
+        h!(p).children(("Counter: ", self.count)),
+      ))
   }
 }
 
@@ -43,7 +47,7 @@ struct App {
 }
 
 impl Component for App {
-  fn render(self, _: &HtmlElement) -> impl Template {
+  fn render(self) -> impl Template {
     let (count, count_setter) = use_signal(0);
     let counter = use_ref::<Option<web_sys::Node>>(|| None);
     let (show_counter, show_counter_setter) = use_signal(true);

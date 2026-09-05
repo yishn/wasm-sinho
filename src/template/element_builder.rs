@@ -39,11 +39,24 @@ extern "C" {
 pub struct ElementBuilder {
   create_element: Box<dyn Fn() -> Node>,
   element_updaters: Vec<Box<dyn Fn(&Node)>>,
+  transparent: bool,
+  children: Box<dyn Template>,
   svg: bool,
   set_prop_heuristic: bool,
 }
 
 impl ElementBuilder {
+  pub fn transparent(f: impl Fn() -> Node + 'static) -> Self {
+    Self {
+      create_element: Box::new(f),
+      element_updaters: vec![],
+      transparent: true,
+      children: Box::new(()),
+      svg: false,
+      set_prop_heuristic: true,
+    }
+  }
+
   pub fn tag(tag_name: &str) -> Self {
     let renderer_state = use_renderer_state();
     let svg = {
@@ -60,6 +73,8 @@ impl ElementBuilder {
         move || _create_element(&tag_name, svg)
       }),
       element_updaters: vec![],
+      transparent: false,
+      children: Box::new(()),
       svg: {
         if svg && tag_name == "foreignObject" {
           false
@@ -82,8 +97,10 @@ impl ElementBuilder {
         let component = component.clone();
         component::create_component(move || component()).into()
       }),
-      svg: false,
       element_updaters: vec![],
+      transparent: false,
+      children: Box::new(()),
+      svg: false,
       set_prop_heuristic: false,
     }
   }
@@ -159,11 +176,16 @@ impl ElementBuilder {
   }
 
   pub fn children(mut self, children: impl Template) -> Self {
-    self.element_updaters.push(Box::new(move |node| {
-      for child in children.build().get().into_iter() {
-        node.append_child(&child).unwrap_throw();
-      }
-    }));
+    if self.transparent {
+      self.children = Box::new(children);
+    } else {
+      self.element_updaters.push(Box::new(move |node| {
+        for child in children.build().get().into_iter() {
+          node.append_child(&child).unwrap_throw();
+        }
+      }));
+    }
+
     self
   }
 }
@@ -174,7 +196,7 @@ impl Template for ElementBuilder {
 
     provide_renderer_state(
       |state| RendererState {
-        html_element: state.html_element.clone(),
+        component_element: state.component_element.clone(),
         svg: self.svg,
         if_conditions: vec![].into(),
       },
@@ -185,12 +207,25 @@ impl Template for ElementBuilder {
       },
     );
 
-    use_signal(TemplateNode::Node(node)).0
+    if self.transparent {
+      self.children.build()
+    } else {
+      use_signal(TemplateNode::Node(node)).0
+    }
   }
 }
 
 #[macro_export]
 macro_rules! h {
+  (self) => {
+    $crate::template::ElementBuilder::transparent(|| {
+      let renderer_state = $crate::template::use_renderer_state();
+
+      renderer_state.get().component_element.clone()
+        .expect_throw("no component found")
+        .into()
+    })
+  };
   ($tag:ident) => {
     $crate::template::ElementBuilder::tag(stringify!($tag))
   };

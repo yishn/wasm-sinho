@@ -328,7 +328,7 @@ where
   pub fn dispatch(&self, opts: E::Options) -> bool {
     let renderer_state = use_renderer_state();
 
-    if let Some(html_element) = renderer_state.get().html_element.as_ref() {
+    if let Some(html_element) = renderer_state.get().component_element.as_ref() {
       let evt =
         E::new(self.js_name.get().clone().unwrap_or_default(), opts).into();
 

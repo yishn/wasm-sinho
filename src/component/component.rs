@@ -56,7 +56,7 @@ extern "C" {
 }
 
 pub trait Component: Props {
-  fn render(self, html_element: &HtmlElement) -> impl Template;
+  fn render(self) -> impl Template;
 
   fn tag_name() -> JsString {
     camel_case_to_kebab_case(Self::struct_name())
@@ -67,6 +67,7 @@ pub trait Component: Props {
 struct MountEffects(Option<RefCell<Vec<Box<dyn FnOnce()>>>>);
 
 #[wasm_bindgen]
+#[allow(dead_code)]
 struct __SinhoComponentHandle(ScopeHandle);
 
 #[wasm_bindgen]
@@ -114,14 +115,14 @@ where
     let (_, handle) = use_subscope(|| {
       provide_context(
         Source(RendererState {
-          html_element: Some(html_element.clone()),
+          component_element: Some(html_element.clone()),
           svg: false,
           if_conditions: vec![].into(),
         }),
         || {
           provide_context(Source(MountEffects(Some(vec![].into()))), || {
             let component = props.0.downcast_ref::<C>().unwrap_throw();
-            let nodes = component.render(&html_element).build();
+            let nodes = component.render().build();
 
             for node in &*nodes.get() {
               shadow_root.append_child(&node).unwrap_throw();
