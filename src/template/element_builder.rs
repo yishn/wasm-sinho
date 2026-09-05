@@ -9,7 +9,7 @@ use crate::{
   },
   use_signal,
 };
-use js_sys::{Function, JsString};
+use js_sys::{Boolean, Function, JsString, Number, Object};
 use std::{ops::Deref, rc::Rc};
 use wasm_bindgen::{
   JsCast, JsValue, UnwrapThrowExt,
@@ -34,6 +34,46 @@ extern "C" {
 
   #[wasm_bindgen(js_name = setProp)]
   fn set_prop(node: &Node, name: &JsString, value: &JsValue, heuristic: bool);
+}
+
+pub trait ToJs {
+  fn to_js(&self) -> JsValue;
+}
+
+impl ToJs for String {
+  fn to_js(&self) -> JsValue {
+    (&*self).into()
+  }
+}
+
+macro_rules! impl_for_clone {
+  ($($T:ty $(,)?)*) => {
+    $(
+      impl ToJs for $T {
+        fn to_js(&self) -> JsValue {
+          self.clone().into()
+        }
+      }
+    )*
+  }
+}
+
+impl_for_clone! {
+  bool,
+  f32, f64, i8, u8, i16, u16, i32, u32,
+  JsValue, Boolean, Number, Object,
+}
+
+impl<T> ToJs for Option<T>
+where
+  T: ToJs,
+{
+  fn to_js(&self) -> JsValue {
+    match self {
+      Some(x) => x.to_js(),
+      None => JsValue::NULL,
+    }
+  }
 }
 
 pub struct ElementBuilder {
@@ -117,7 +157,7 @@ impl ElementBuilder {
   }
 
   pub fn class(self, value: Classnames) -> Self {
-    self.set("class", move || value.get().deref().into())
+    self.set("class", value)
   }
 
   pub fn style(mut self, value: Styles) -> Self {
@@ -125,11 +165,14 @@ impl ElementBuilder {
     self
   }
 
-  pub fn set(
+  pub fn set<T>(
     mut self,
     prop: impl Into<JsString>,
-    value: impl SignalLike<Target = JsValue> + 'static,
-  ) -> Self {
+    value: impl SignalLike<Target = T> + 'static,
+  ) -> Self
+  where
+    T: ToJs + 'static,
+  {
     let prop = prop.into();
     let value = Rc::new(value);
 
@@ -139,7 +182,12 @@ impl ElementBuilder {
       let value = value.clone();
 
       use_effect(move || {
-        set_prop(&node, &prop, &*(*value).get(), self.set_prop_heuristic);
+        set_prop(
+          &node,
+          &prop,
+          &value.deref().get().to_js(),
+          self.set_prop_heuristic,
+        );
       });
     }));
     self

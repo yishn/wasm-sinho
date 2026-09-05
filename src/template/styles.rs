@@ -1,3 +1,4 @@
+use super::ToJs;
 use crate::SignalLike;
 use js_sys::JsString;
 use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
@@ -9,45 +10,24 @@ extern "C" {
   fn set_style(element: &Node, style: &JsString, value: &JsValue);
 }
 
-pub trait StyleValue {
-  fn to_js(&self) -> JsValue;
-}
+pub trait StyleValue: ToJs {}
 
-impl StyleValue for String {
-  fn to_js(&self) -> JsValue {
-    self.into()
-  }
-}
+impl StyleValue for String {}
 
 macro_rules! impl_style_value_for_numbers {
   ($( $T:ty ),* $(,)?) => {
     $(
-      impl StyleValue for $T {
-        fn to_js(&self) -> JsValue {
-          (*self).into()
-        }
-      }
+      impl StyleValue for $T {}
     )*
   };
 }
 
 impl_style_value_for_numbers! {
   f32, f64,
-  i8, i16, i32, i64, i128, isize,
-  u8, u16, u32, u64, u128, usize,
+  i8, i16, i32, u8, u16, u32,
 }
 
-impl<T> StyleValue for Option<T>
-where
-  T: StyleValue,
-{
-  fn to_js(&self) -> JsValue {
-    match self {
-      Some(value) => value.to_js(),
-      None => JsValue::NULL,
-    }
-  }
-}
+impl<T> StyleValue for Option<T> where T: StyleValue {}
 
 #[derive(Default)]
 pub struct Styles {

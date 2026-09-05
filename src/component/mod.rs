@@ -3,7 +3,6 @@ mod event;
 mod prop;
 mod setup;
 
-use crate::classnames;
 pub use component::*;
 pub use event::*;
 pub use prop::*;

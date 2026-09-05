@@ -111,7 +111,7 @@ impl JsConversion for bool {
 }
 
 macro_rules! impl_for_numbers {
-  ($($T:ident $(,)?)*) => {
+  ($($T:ty $(,)?)*) => {
     $(
       impl JsConversion for $T {
         type JsType = Number;

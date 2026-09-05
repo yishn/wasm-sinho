@@ -126,7 +126,7 @@ impl SignalLike for &str {
   type Target = String;
 
   fn get(&self) -> SignalRef<Self::Target> {
-    (|| self.to_string()).get()
+    Source(self.to_string()).get()
   }
 }
 

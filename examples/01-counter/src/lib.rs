@@ -62,8 +62,8 @@ impl Component for App {
       h!(p).children(
         h!(label).children((
           h!(input)
-            .set("type", || "checkbox".into())
-            .set("checked", move || (*show_counter.get()).into())
+            .set("type", "checkbox")
+            .set("checked", show_counter)
             .on::<web_sys::Event>("change", move |evt| {
               show_counter_setter.set(
                 evt
@@ -81,14 +81,14 @@ impl Component for App {
           .class(classnames!("counter"))
           .dom_ref(counter),
         h!(button)
-          .set("type", || "button".into())
+          .set("type", "button")
           .on::<web_sys::Event>("click", move |_| {
             count_setter.update(|n| n + 1)
           })
           .children("Increment"),
         " ",
         h!(button)
-          .set("type", || "button".into())
+          .set("type", "button")
           .on::<web_sys::Event>("click", move |_| {
             count_setter.update(|n| n - 1)
           })
