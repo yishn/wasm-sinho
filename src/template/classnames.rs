@@ -57,7 +57,7 @@ impl SignalLike for Classnames {
       f(&mut result);
     }
 
-    Source(result).get()
+    Source::new(result).get()
   }
 }
 

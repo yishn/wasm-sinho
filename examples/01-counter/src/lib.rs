@@ -36,7 +36,7 @@ impl Component for Counter {
       })
       .children((
         h!(h1).children(self.greeting),
-        h!(p).children(("Counter: ", self.count)),
+        h!(p).children(("Counter: ", move || self.count.get().to_string())),
       ))
   }
 }

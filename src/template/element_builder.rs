@@ -149,9 +149,9 @@ impl ElementBuilder {
   pub fn dom_ref(mut self, dom_ref: RefSignal<Option<Node>>) -> Self {
     self.element_updaters.push(Box::new(move |node| {
       use_effect_once(move || {
-        dom_ref.set(Source(Some(node.clone())));
+        dom_ref.set(Source::new(Some(node.clone())));
 
-        move || dom_ref.set(Source(None))
+        move || dom_ref.set(Source::new(None))
       });
     }));
     self
@@ -186,7 +186,7 @@ impl ElementBuilder {
         set_prop(
           &node,
           &prop,
-          &value.deref().get().to_js(),
+          &value.get().to_js(),
           self.set_prop_heuristic,
         );
       });

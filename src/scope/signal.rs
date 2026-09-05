@@ -93,20 +93,6 @@ pub trait SignalLike {
   }
 }
 
-impl<T> SignalLike for Rc<T>
-where
-  T: 'static,
-{
-  type Target = T;
-
-  fn get(&self) -> SignalRef<Self::Target> {
-    SignalRef::Owned(
-      self.clone(),
-      Box::new(|x| x.downcast_ref().unwrap_throw()),
-    )
-  }
-}
-
 impl<F, T> SignalLike for F
 where
   T: 'static,
@@ -133,7 +119,7 @@ impl IntoSignalLike for &str {
   type Target = String;
 
   fn into_signal_like(self) -> impl SignalLike<Target = String> + 'static {
-    Source(self.to_owned())
+    Source::new(self.to_owned())
   }
 }
 
@@ -157,7 +143,7 @@ macro_rules! impl_into_signal_like_for_clone {
         type Target = $T;
 
         fn into_signal_like(self) -> impl SignalLike<Target = $T> + 'static {
-          Source(self.clone())
+          Source::new(self.clone())
         }
       }
     )*
@@ -171,6 +157,21 @@ impl_into_signal_like_for_clone! {
   f32, f64,
   i8, i16, i32, i64, i128, isize,
   u8, u16, u32, u64, u128, usize,
+}
+
+impl<T> IntoSignalLike for Option<T>
+where
+  T: IntoSignalLike,
+  T::Target: Sized + Clone + 'static,
+{
+  type Target = Option<T::Target>;
+
+  fn into_signal_like(
+    self,
+  ) -> impl SignalLike<Target = Self::Target> + 'static {
+    let signal = self.map(|x| x.into_signal_like());
+    move || signal.as_ref().map(|signal| signal.get().clone())
+  }
 }
 
 /// A [`SignalLike`] source mapped through a reference-preserving function.
@@ -420,13 +421,33 @@ impl<T> Clone for SignalSetter<T> {
 
 impl<T> Copy for SignalSetter<T> {}
 
-#[allow(non_snake_case)]
-/// Creates a non-reactive source that implements [`SignalLike`].
-pub fn Source<T>(value: T) -> impl SignalLike<Target = T> + Clone + 'static
+#[derive(Debug)]
+pub struct Source<T>(Rc<T>);
+
+impl<T> Source<T> {
+  pub fn new(value: T) -> Self {
+    Self(Rc::new(value))
+  }
+}
+
+impl<T> Clone for Source<T> {
+  fn clone(&self) -> Self {
+    Self(self.0.clone())
+  }
+}
+
+impl<T> SignalLike for Source<T>
 where
   T: 'static,
 {
-  Rc::new(value)
+  type Target = T;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    SignalRef::Owned(
+      self.0.clone(),
+      Box::new(|x| x.downcast_ref().unwrap_throw()),
+    )
+  }
 }
 
 /// A signal whose source can be replaced with another [`SignalLike`] value.
@@ -477,7 +498,7 @@ where
   T: Default + 'static,
 {
   fn default() -> Self {
-    use_ref(Source(T::default()))
+    use_ref(Source::new(T::default()))
   }
 }
 

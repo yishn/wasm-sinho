@@ -307,17 +307,17 @@ where
   E: EventType,
 {
   pub fn new() -> Self {
-    let value = use_ref(Source(None));
+    let value = use_ref(Source::new(None));
 
     Self {
-      js_name: use_ref(Source(None)),
+      js_name: use_ref(Source::new(None)),
       value,
       phantom: PhantomData,
     }
   }
 
   pub fn js_name(self, value: impl Into<JsString>) -> Self {
-    self.js_name.set(Source(Some(value.into())));
+    self.js_name.set(Source::new(Some(value.into())));
     self
   }
 
@@ -343,13 +343,13 @@ where
       f(x.dyn_ref::<E>().expect_throw("type mismatch"));
     });
 
-    self.value.force_set(Source(Some(
+    self.value.force_set(Source::new(Some(
       closure.into_js_value().unchecked_into(),
     )));
   }
 
   pub fn unset(&self) {
-    self.value.set(Source(None));
+    self.value.set(Source::new(None));
   }
 
   pub fn set_event(&self, f: Event<E>) {

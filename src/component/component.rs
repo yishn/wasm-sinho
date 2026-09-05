@@ -114,31 +114,39 @@ where
                        shadow_root: &ShadowRoot| {
     let (_, handle) = use_subscope(|| {
       provide_context(
-        Source(RendererState {
+        Source::new(RendererState {
           component_element: Some(html_element.clone()),
           svg: false,
           if_conditions: vec![].into(),
         }),
         || {
-          provide_context(Source(MountEffects(Some(vec![].into()))), || {
-            let component = props.0.downcast_ref::<C>().unwrap_throw();
-            let nodes = component.render().build();
+          provide_context(
+            Source::new(MountEffects(Some(vec![].into()))),
+            || {
+              let component = props.0.downcast_ref::<C>().unwrap_throw();
+              let nodes = component.render().build();
 
-            for node in &*nodes.get() {
-              shadow_root.append_child(&node).unwrap_throw();
-            }
+              for node in &*nodes.get() {
+                shadow_root.append_child(&node).unwrap_throw();
+              }
 
-            // Run mount effects
+              // Run mount effects
 
-            let mount_effects = use_context::<MountEffects>();
-            let mount_effects = std::mem::take(
-              &mut *mount_effects.get().0.as_ref().unwrap_throw().borrow_mut(),
-            );
+              let mount_effects = use_context::<MountEffects>();
+              let mount_effects = std::mem::take(
+                &mut *mount_effects
+                  .get()
+                  .0
+                  .as_ref()
+                  .unwrap_throw()
+                  .borrow_mut(),
+              );
 
-            for f in mount_effects {
-              f();
-            }
-          })
+              for f in mount_effects {
+                f();
+              }
+            },
+          )
         },
       )
     });

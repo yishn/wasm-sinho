@@ -57,9 +57,7 @@ where
 {
   fn set_default_name(&self, rust_name: &JsString) {
     if self.js_name.get().is_none() {
-      self
-        .js_name
-        .set(Source(Some(snake_case_to_camel_case(rust_name))));
+      self.js_name.set(Some(snake_case_to_camel_case(rust_name)));
     }
 
     let rust_name = rust_name.clone();
@@ -88,7 +86,7 @@ where
         if let Some(from_js) = prop.from_js.peek().deref() {
           match x.into_option() {
             Some(x) => {
-              prop.set(Source(
+              prop.set(Source::new(
                 from_js(x).map_err(|_| JsError::new("type mismatch"))?,
               ));
             }
@@ -121,9 +119,7 @@ where
 {
   fn set_default_name(&self, rust_name: &JsString) {
     if self.js_name.get().is_none() {
-      self
-        .js_name
-        .set(Source(Some(rust_name_to_event_name(rust_name))));
+      self.js_name.set(Some(rust_name_to_event_name(rust_name)));
     }
   }
 

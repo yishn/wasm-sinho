@@ -1,6 +1,8 @@
 use super::Setup;
 use crate::{
-  IntoSignalLike, Source, scope::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter}, use_ref, use_signal,
+  IntoSignalLike, Source,
+  scope::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
+  use_ref, use_signal,
 };
 use js_sys::{
   Boolean, Function, JsGeneric, JsNullable, JsString, Number, Object,
@@ -227,16 +229,16 @@ where
   T: 'static,
 {
   pub fn new(default_value: T) -> Self {
-    let default_value = use_ref(Source(default_value));
+    let default_value = use_ref(Source::new(default_value));
 
     Self {
       default_value,
       value: use_ref(default_value),
-      js_name: use_ref(Source(None)),
+      js_name: use_ref(None::<JsString>),
       from_js: use_ref::<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>(
-        Source(None),
+        Source::new(None),
       ),
-      to_js: use_ref::<Option<Box<dyn Fn(&T) -> JsValue>>>(Source(None)),
+      to_js: use_ref::<Option<Box<dyn Fn(&T) -> JsValue>>>(Source::new(None)),
       attr: use_signal(None),
       phantom: PhantomData,
     }
@@ -246,11 +248,11 @@ where
   where
     T: JsConversion,
   {
-    self.from_js.set(Source(Some(Box::new(|x: JsValue| {
+    self.from_js.set(Source::new(Some(Box::new(|x: JsValue| {
       T::from_js(x.clone().dyn_into::<T::JsType>()?).map_err(|_| x)
     })
       as Box<dyn Fn(JsValue) -> Result<T, JsValue>>)));
-    self.to_js.set(Source(Some(
+    self.to_js.set(Source::new(Some(
       Box::new(|x: &T| x.to_js().into()) as Box<dyn Fn(&T) -> JsValue>
     )));
 
@@ -273,11 +275,13 @@ where
   where
     J: JsGeneric,
   {
-    self.from_js.set(Source(Some(Box::new(move |x: JsValue| {
-      from_js(x.clone().dyn_into::<J>()?).map_err(|_| x)
-    })
-      as Box<dyn Fn(JsValue) -> Result<T, JsValue>>)));
-    self.to_js.set(Source(Some(
+    self
+      .from_js
+      .set(Source::new(Some(Box::new(move |x: JsValue| {
+        from_js(x.clone().dyn_into::<J>()?).map_err(|_| x)
+      })
+        as Box<dyn Fn(JsValue) -> Result<T, JsValue>>)));
+    self.to_js.set(Source::new(Some(
       Box::new(move |x: &T| to_js(x).into()) as Box<dyn Fn(&T) -> JsValue>
     )));
 
@@ -304,7 +308,7 @@ where
 
 impl<T, J> Prop<T, J> {
   pub fn js_name(self, name: impl Into<JsString>) -> Self {
-    self.js_name.set(Source(Some(name.into())));
+    self.js_name.set(Some(name.into()));
     self
   }
 

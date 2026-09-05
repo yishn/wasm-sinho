@@ -157,14 +157,14 @@ mod tests {
     let (logs, logs_setter) = use_signal(vec![]);
 
     let (_, handle) = use_subscope(|| {
-      let value = use_ref(Source(0));
+      let value = use_ref(0);
 
       use_effect(move || {
         logs_setter.update_mut(move |logs| logs.push(*value.get()));
       });
 
-      value.set(Source(1));
-      value.set(Source(2));
+      value.set(1);
+      value.set(2);
     });
 
     assert_eq!(&*logs.get(), &vec![0, 1, 2]);
@@ -177,7 +177,7 @@ mod tests {
     let (source, source_setter) = use_signal(1);
 
     let (_, handle) = use_subscope(|| {
-      let value = use_ref(Source(0));
+      let value = use_ref(0);
 
       use_effect(move || {
         logs_setter.update_mut(move |logs| logs.push(*value.get()));
@@ -194,7 +194,7 @@ mod tests {
   #[test]
   fn context_basic_read() {
     let (_, handle) = use_subscope(|| {
-      let ctx = provide_context(Source(42u32), || use_context::<u32>());
+      let ctx = provide_context(42u32, || use_context::<u32>());
       assert_eq!(*ctx.get(), 42);
     });
     drop(handle);
@@ -212,11 +212,11 @@ mod tests {
   #[test]
   fn context_nested_shadowing() {
     let (_, handle) = use_subscope(|| {
-      provide_context(Source(1u32), || {
+      provide_context(1u32, || {
         let outer_ctx = use_context::<u32>();
         assert_eq!(*outer_ctx.get(), 1);
 
-        provide_context(Source(2u32), || {
+        provide_context(2u32, || {
           let inner_ctx = use_context::<u32>();
           assert_eq!(*inner_ctx.get(), 2);
         });

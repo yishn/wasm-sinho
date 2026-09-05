@@ -1,8 +1,8 @@
 use super::{Template, TemplateNode, use_renderer_state};
 use crate::{
   IntoSignalLike, SignalLike,
-  scope::{Signal, use_memo_eq, use_subscope},
-  use_effect_with_deps, use_signal,
+  scope::{Signal, use_effect_with_deps, use_memo_eq, use_subscope},
+  use_signal,
 };
 use std::rc::Rc;
 use wasm_bindgen::{UnwrapThrowExt, prelude::wasm_bindgen};

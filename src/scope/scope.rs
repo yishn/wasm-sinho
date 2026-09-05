@@ -389,7 +389,7 @@ where
 
     match found {
       FoundSignal::Found(signal) => break signal,
-      FoundSignal::NotFound => break use_ref(Source(T::default())),
+      FoundSignal::NotFound => break use_ref(Source::new(T::default())),
       FoundSignal::Continue => continue,
     }
   };

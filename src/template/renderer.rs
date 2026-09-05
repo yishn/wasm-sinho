@@ -20,5 +20,5 @@ pub(crate) fn provide_renderer_state<U>(
   renderer: impl FnOnce(&RendererState) -> RendererState,
   f: impl FnOnce() -> U,
 ) -> U {
-  provide_context(Source(renderer(&*use_renderer_state().get())), f)
+  provide_context(Source::new(renderer(&*use_renderer_state().get())), f)
 }

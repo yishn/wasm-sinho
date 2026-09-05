@@ -1,9 +1,9 @@
 use crate::{
-  scope::{Signal, SignalLike, IntoSignalLike, use_effect},
+  scope::{IntoSignalLike, Signal, SignalLike, use_effect},
   use_signal,
 };
 use js_sys::JsString;
-use std::fmt::Display;
+use std::{borrow::Borrow, fmt::Display, ops::Deref};
 use wasm_bindgen::prelude::wasm_bindgen;
 use web_sys::Node;
 
@@ -92,7 +92,7 @@ impl_into_template_for_tuples!(
 impl<S> Template for S
 where
   S: IntoSignalLike + Clone + 'static,
-  S::Target: Display,
+  S::Target: Borrow<str>,
 {
   fn build(&self) -> Signal<TemplateNode> {
     let node = create_text_node();
@@ -102,7 +102,7 @@ where
       let node = node.clone();
 
       move || {
-        let text_content = signal.get().to_string().into();
+        let text_content = signal.get().deref().borrow().into();
         set_text_content(&node, &text_content);
       }
     });
