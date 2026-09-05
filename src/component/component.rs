@@ -175,9 +175,7 @@ where
   _export_component(name, type_name::<C>());
 }
 
-pub(crate) fn create_component<C>(
-  f: impl Fn() -> C + 'static,
-) -> HtmlElement
+pub(crate) fn create_component<C>(f: impl Fn() -> C + 'static) -> HtmlElement
 where
   C: Component,
 {
@@ -190,7 +188,7 @@ where
         __SinhoComponentProps(Box::new(f())).into()
       })
       .into_js_value()
-      .unchecked_ref()
+      .unchecked_ref(),
     ),
   )
 }

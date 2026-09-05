@@ -16,18 +16,18 @@ extern "C" {
 
 #[derive(Debug)]
 pub struct If<S, T> {
-  condition: S,
+  condition: Rc<S>,
   children: Option<Rc<T>>,
 }
 
 impl<S, T> If<S, T>
 where
-  S: SignalLike<Target = bool> + Copy + 'static,
+  S: SignalLike<Target = bool> + 'static,
   T: Template,
 {
   pub fn new(condition: S) -> Self {
     Self {
-      condition,
+      condition: Rc::new(condition),
       children: None,
     }
   }
@@ -40,7 +40,7 @@ where
 
 impl<S, T> Template for If<S, T>
 where
-  S: SignalLike<Target = bool> + Copy + 'static,
+  S: SignalLike<Target = bool> + 'static,
   T: Template,
 {
   fn build(&self) -> Signal<TemplateNode> {
@@ -48,7 +48,7 @@ where
     renderer_state.get().if_conditions.borrow_mut().clear();
 
     ElseIf {
-      condition: self.condition,
+      condition: self.condition.clone(),
       children: self.children.clone(),
     }
     .build()
@@ -57,18 +57,18 @@ where
 
 #[derive(Debug)]
 pub struct ElseIf<S, T> {
-  condition: S,
+  condition: Rc<S>,
   children: Option<Rc<T>>,
 }
 
 impl<S, T> ElseIf<S, T>
 where
-  S: SignalLike<Target = bool> + Copy + 'static,
+  S: SignalLike<Target = bool> + 'static,
   T: Template,
 {
   pub fn new(condition: S) -> Self {
     Self {
-      condition,
+      condition: Rc::new(condition),
       children: None,
     }
   }
@@ -81,28 +81,30 @@ where
 
 impl<S, T> Template for ElseIf<S, T>
 where
-  S: SignalLike<Target = bool> + Copy + 'static,
+  S: SignalLike<Target = bool> + 'static,
   T: Template,
 {
   fn build(&self) -> Signal<TemplateNode> {
     let renderer_state = use_renderer_state();
-    let condition = self.condition;
+    let prev_conditions = renderer_state.get().if_conditions.borrow().clone();
 
-    let full_condition = use_memo_eq(move || {
-      renderer_state
-        .get()
-        .if_conditions
-        .borrow()
-        .iter()
-        .all(|condition| !*condition.get())
-        && *condition.get()
+    let full_condition = use_memo_eq({
+      let condition = self.condition.clone();
+
+      move || {
+        prev_conditions.iter().all(|condition| !condition())
+          && *(&*condition).get()
+      }
     });
 
     renderer_state
       .get()
       .if_conditions
       .borrow_mut()
-      .push(Box::new(condition));
+      .push(Rc::new({
+        let condition = self.condition.clone();
+        move || *(&*condition).get()
+      }));
 
     let anchor_node = create_anchor();
     let (anchor, _) = use_signal::<TemplateNode>(anchor_node.clone().into());
@@ -117,24 +119,26 @@ where
             let mut before = anchor_node.clone();
             let mut subnodes = vec![];
 
-            children.build().get().into_iter().for_each(|node| {
-              before.parent_node().map(|parent| {
-                parent
-                  .insert_before(&node, before.next_sibling().as_ref())
-                  .unwrap_throw();
+            if *full_condition.get() {
+              children.build().get().into_iter().for_each(|node| {
+                before.parent_node().map(|parent| {
+                  parent
+                    .insert_before(&node, before.next_sibling().as_ref())
+                    .unwrap_throw();
+                });
+
+                subnodes.push(node.clone());
+                before = node;
               });
 
-              subnodes.push(node.clone());
-              before = node;
-            });
-
-            subnodes_setter.set(
-              subnodes
-                .into_iter()
-                .map(|node| use_signal(node.into()).0)
-                .collect::<Vec<_>>()
-                .into(),
-            );
+              subnodes_setter.set(
+                subnodes
+                  .into_iter()
+                  .map(|node| use_signal(node.into()).0)
+                  .collect::<Vec<_>>()
+                  .into(),
+              );
+            }
           }
         });
 
@@ -179,7 +183,7 @@ where
 {
   fn build(&self) -> Signal<TemplateNode> {
     ElseIf {
-      condition: true,
+      condition: Rc::new(true),
       children: self.children.clone(),
     }
     .build()

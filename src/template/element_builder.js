@@ -5,7 +5,7 @@ export function createElement(tagName, svg) {
 }
 
 export function createAnchor() {
-  document.createComment("");
+  return document.createComment("");
 }
 
 export function addEventListener(node, name, listener) {
