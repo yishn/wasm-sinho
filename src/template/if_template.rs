@@ -21,20 +21,14 @@ pub struct If {
 }
 
 impl If {
-  pub fn new<S>(condition: S) -> Self
-  where
-    S: SignalLike<Target = bool> + 'static,
-  {
+  pub fn new(condition: impl SignalLike<Target = bool> + 'static) -> Self {
     Self {
       condition: Rc::new(condition),
       children: None,
     }
   }
 
-  pub fn children<T>(mut self, children: T) -> Self
-  where
-    T: Template + 'static,
-  {
+  pub fn children(mut self, children: impl Template + 'static) -> Self {
     self.children = Some(Rc::new(children));
     self
   }
@@ -60,20 +54,14 @@ pub struct ElseIf {
 }
 
 impl ElseIf {
-  pub fn new<S>(condition: S) -> Self
-  where
-    S: SignalLike<Target = bool> + 'static,
-  {
+  pub fn new(condition: impl SignalLike<Target = bool> + 'static) -> Self {
     Self {
       condition: Rc::new(condition),
       children: None,
     }
   }
 
-  pub fn children<T>(mut self, children: T) -> Self
-  where
-    T: Template + 'static,
-  {
+  pub fn children(mut self, children: impl Template + 'static) -> Self {
     self.children = Some(Rc::new(children));
     self
   }
@@ -164,10 +152,7 @@ impl Else {
     Self { children: None }
   }
 
-  pub fn children<T>(mut self, children: T) -> Self
-  where
-    T: Template + 'static,
-  {
+  pub fn children(mut self, children: impl Template + 'static) -> Self {
     self.children = Some(Rc::new(children));
     self
   }
