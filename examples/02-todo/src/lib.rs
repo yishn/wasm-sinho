@@ -1,17 +1,17 @@
 use js_sys::{Boolean, JsString};
 use sinho::{
   Component, CustomEvent, CustomEventOpts, Else, Event, For, If, Prop, Props,
-  RustEvent, SignalLike, Template, h, use_signal,
+  RustEvent, SignalLike, Source, Template, h, use_ref, use_signal,
 };
 use uuid::Uuid;
 use wasm_bindgen::{JsCast, UnwrapThrowExt};
-use web_sys::{HtmlInputElement, console};
+use web_sys::{HtmlInputElement, Node, console};
 
 #[derive(Props, Debug, Clone, Copy)]
 struct TodoListItem {
   id: Prop<Uuid>,
   completed: Prop<bool>,
-  name: Prop<String>,
+  text: Prop<String>,
   on_completed_change: Event<CustomEvent<Boolean>>,
 }
 
@@ -29,7 +29,7 @@ impl Default for TodoListItem {
         .default_js_conversion()
         .default_attribute()
         .finish(),
-      name: Prop::new("".into())
+      text: Prop::new("".into())
         .default_js_conversion()
         .default_attribute()
         .finish(),
@@ -55,8 +55,8 @@ impl Component for TodoListItem {
           ));
         }),
       " ",
-      If::new(self.completed).children(h!(del).children(self.name)),
-      Else::new().children(self.name),
+      If::new(self.completed).children(h!(del).children(self.text)),
+      Else::new().children(self.text),
     ))
   }
 }
@@ -85,7 +85,7 @@ impl Component for TodoList {
           TodoListItem::default()
             .id(move || item.get().0)
             .completed(move || item.get().1)
-            .name(item.map(|item| &item.2))
+            .text(item.map(|item| &item.2))
             .on_completed_change(move |evt| {
               let id = item.get().0;
               let completed = evt.detail().as_bool().unwrap_throw();
@@ -105,27 +105,61 @@ struct App;
 
 impl Component for App {
   fn render(self) -> impl Template {
-    let (todos, todos_setter) = use_signal(vec![
-      //
-      (Uuid::new_v4(), false, "Buy milk".into()),
-    ]);
+    let (todos, todos_setter) =
+      use_signal(vec![(Uuid::new_v4(), false, "Buy milk".into())]);
+    let add_todo_input_ref = use_ref(Source::new(None));
 
-    h!(
-      TodoList::default()
-        .list(todos)
-        .on_completed_change(move |evt| {
-          let detail = evt.detail();
+    (
+      h!(
+        TodoList::default()
+          .list(todos)
+          .on_completed_change(move |evt| {
+            let detail = evt.detail();
 
-          todos_setter.update_mut(move |todos| {
-            if let Some(todo) =
-              todos.iter_mut().find(|(id, _, _)| id == &detail.0)
-            {
-              todo.1 = detail.1;
-            }
-          });
+            todos_setter.update_mut(move |todos| {
+              if let Some(todo) =
+                todos.iter_mut().find(|(id, _, _)| id == &detail.0)
+              {
+                todo.1 = detail.1;
+              }
+            });
+          })
+      ),
+      h!(p).children(
+        h!(form).children((
+          h!(input).dom_ref(add_todo_input_ref).set("type", "text"),
+          " ",
+          h!(button)
+            .set("type", "submit")
+            .on::<web_sys::Event>("click", move |evt| {
+              evt.prevent_default();
 
-          console::log_1(&format!("{:?}", &*todos.get()).into());
-        })
+              if let Some(input) = &*add_todo_input_ref.get() {
+                let input = input.unchecked_ref::<HtmlInputElement>();
+                let text = input.value();
+
+                input.set_value("");
+                input.focus().ok();
+                todos_setter.update_mut(|todos| {
+                  todos.push((Uuid::new_v4(), false, text));
+                });
+              }
+            })
+            .children("Add"),
+          " ",
+          h!(button)
+            .set("type", "button")
+            .on::<web_sys::Event>("click", move |evt| {
+              evt.prevent_default();
+
+              todos_setter.update_mut(|todos| {
+                todos
+                  .sort_by(|x, y| x.2.to_lowercase().cmp(&y.2.to_lowercase()));
+              });
+            })
+            .children("Sort"),
+        )),
+      ),
     )
   }
 }

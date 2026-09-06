@@ -3,11 +3,12 @@ use crate::{
   IntoSignalLike, SignalLike,
   scope::{
     ScopeHandle, Signal, SignalRef, SignalSetter, use_effect,
-    use_effect_with_deps, use_subscope,
+    use_effect_with_deps, use_signal, use_subscope,
   },
-  use_signal,
 };
-use std::{borrow::Borrow, collections::HashMap, hash::Hash, rc::Rc};
+use std::{
+  borrow::Borrow, collections::HashMap, fmt::Debug, hash::Hash, rc::Rc,
+};
 use wasm_bindgen::{UnwrapThrowExt, prelude::wasm_bindgen};
 use web_sys::Node;
 
@@ -61,6 +62,7 @@ where
   (index_map, removed_from_prev)
 }
 
+#[derive(Debug)]
 enum ArrMutation<K> {
   Add(Rc<K>, usize),
   Remove(Rc<K>, usize),
@@ -336,12 +338,14 @@ where
                   subnodes.insert(i, result);
                 });
 
-                let mut item_anchor = subnodes
-                  .get()
-                  .last(Some(i))
-                  .unwrap_or_else(|| anchor_node.clone());
+                let mut item_anchor = if i > 0 {
+                  subnodes.get().last(Some(i - 1))
+                } else {
+                  None
+                }
+                .unwrap_or_else(|| anchor_node.clone());
 
-                for node in nodes.get().into_iter() {
+                for node in result.get().into_iter() {
                   item_anchor.parent_node().map(|parent| {
                     parent
                       .insert_before(&node, item_anchor.next_sibling().as_ref())
@@ -371,13 +375,14 @@ where
                 };
 
                 subnodes.remove(from);
-                subnodes.splice(to..to, nodes);
               });
 
-              let mut item_anchor = subnodes
-                .get()
-                .last(Some(to))
-                .unwrap_or_else(|| anchor_node.clone());
+              let mut item_anchor = if to > 0 {
+                subnodes.get().last(Some(to - 1))
+              } else {
+                None
+              }
+              .unwrap_or_else(|| anchor_node.clone());
 
               if let Some(nodes) = nodes {
                 for node in nodes.get().into_iter() {

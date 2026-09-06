@@ -32,6 +32,9 @@ impl TemplateNode {
       }
       TemplateNode::Fragment(vec) => {
         let last_index = last_index.unwrap_or(vec.len() - 1);
+        if last_index >= vec.len() {
+          panic!("out of bounds");
+        }
 
         for i in (0..=last_index).rev() {
           let last = &vec[i];
