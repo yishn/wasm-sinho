@@ -108,6 +108,28 @@ where
   }
 }
 
+impl<T> SignalLike for Box<dyn SignalLike<Target = T>>
+where
+  T: ?Sized + 'static,
+{
+  type Target = T;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    self.deref().get()
+  }
+}
+
+impl<T> SignalLike for Rc<dyn SignalLike<Target = T>>
+where
+  T: ?Sized + 'static,
+{
+  type Target = T;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    self.deref().get()
+  }
+}
+
 pub trait IntoSignalLike {
   type Target: ?Sized;
 
@@ -184,7 +206,7 @@ pub struct SignalMap<S, F> {
 impl<S, T, F, U> SignalLike for SignalMap<S, F>
 where
   S: SignalLike<Target = T>,
-  T: 'static,
+  T: ?Sized + 'static,
   F: Fn(&T) -> &U + Copy + 'static,
   U: ?Sized + 'static,
 {

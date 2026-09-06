@@ -17,19 +17,19 @@ extern "C" {
 #[derive(Clone)]
 pub struct If {
   condition: Rc<dyn SignalLike<Target = bool>>,
-  children: Option<Rc<dyn Template>>,
+  children: Rc<dyn Template>,
 }
 
 impl If {
   pub fn new(condition: impl IntoSignalLike<Target = bool> + 'static) -> Self {
     Self {
       condition: Rc::new(condition.into_signal_like()),
-      children: None,
+      children: Rc::new(()),
     }
   }
 
   pub fn children(mut self, children: impl Template + 'static) -> Self {
-    self.children = Some(Rc::new(children));
+    self.children = Rc::new(children);
     self
   }
 }
@@ -50,19 +50,19 @@ impl Template for If {
 #[derive(Clone)]
 pub struct ElseIf {
   condition: Rc<dyn SignalLike<Target = bool>>,
-  children: Option<Rc<dyn Template>>,
+  children: Rc<dyn Template>,
 }
 
 impl ElseIf {
   pub fn new(condition: impl IntoSignalLike<Target = bool> + 'static) -> Self {
     Self {
       condition: Rc::new(condition.into_signal_like()),
-      children: None,
+      children: Rc::new(()),
     }
   }
 
   pub fn children(mut self, children: impl Template + 'static) -> Self {
-    self.children = Some(Rc::new(children));
+    self.children = Rc::new(children);
     self
   }
 }
@@ -92,37 +92,35 @@ impl Template for ElseIf {
 
     let anchor_node = create_anchor();
     let (anchor, _) = use_signal::<TemplateNode>(anchor_node.clone().into());
-    let (subnodes, subnodes_setter) = use_signal(vec![].into());
-    let (nodes, _) = use_signal(vec![anchor, subnodes].into());
+    let (subnodes, subnodes_setter) = use_signal::<TemplateNode>(vec![].into());
+    let (nodes, _) = use_signal::<TemplateNode>(vec![anchor, subnodes].into());
     let children = self.children.clone();
 
     use_effect_with_deps(
       move || {
         let (_, handle) = use_subscope(|| {
-          if let Some(children) = &children {
-            let mut before = anchor_node.clone();
-            let mut subnodes = vec![];
+          let mut before = anchor_node.clone();
+          let mut subnodes = vec![];
 
-            if *full_condition.get() {
-              children.build().get().into_iter().for_each(|node| {
-                before.parent_node().map(|parent| {
-                  parent
-                    .insert_before(&node, before.next_sibling().as_ref())
-                    .unwrap_throw();
-                });
-
-                subnodes.push(node.clone());
-                before = node;
+          if *full_condition.get() {
+            children.build().get().into_iter().for_each(|node| {
+              before.parent_node().map(|parent| {
+                parent
+                  .insert_before(&node, before.next_sibling().as_ref())
+                  .unwrap_throw();
               });
 
-              subnodes_setter.set(
-                subnodes
-                  .into_iter()
-                  .map(|node| use_signal(node.into()).0)
-                  .collect::<Vec<_>>()
-                  .into(),
-              );
-            }
+              subnodes.push(node.clone());
+              before = node;
+            });
+
+            subnodes_setter.set(
+              subnodes
+                .into_iter()
+                .map(|node| use_signal(node.into()).0)
+                .collect::<Vec<_>>()
+                .into(),
+            );
           }
         });
 
@@ -144,16 +142,18 @@ impl Template for ElseIf {
 
 #[derive(Clone)]
 pub struct Else {
-  children: Option<Rc<dyn Template>>,
+  children: Rc<dyn Template>,
 }
 
 impl Else {
   pub fn new() -> Self {
-    Self { children: None }
+    Self {
+      children: Rc::new(()),
+    }
   }
 
   pub fn children(mut self, children: impl Template + 'static) -> Self {
-    self.children = Some(Rc::new(children));
+    self.children = Rc::new(children);
     self
   }
 }

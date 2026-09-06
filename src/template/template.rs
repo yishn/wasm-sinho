@@ -3,7 +3,7 @@ use crate::{
   use_signal,
 };
 use js_sys::JsString;
-use std::{borrow::Borrow, fmt::Display, ops::Deref};
+use std::{borrow::Borrow, ops::Deref};
 use wasm_bindgen::prelude::wasm_bindgen;
 use web_sys::Node;
 
@@ -20,6 +20,38 @@ extern "C" {
 pub enum TemplateNode {
   Node(Node),
   Fragment(Vec<Signal<TemplateNode>>),
+}
+
+impl TemplateNode {
+  pub(crate) fn last(&self, last_index: Option<usize>) -> Option<Node> {
+    match self {
+      TemplateNode::Node(node)
+        if last_index == Some(0) || last_index.is_none() =>
+      {
+        Some(node.clone())
+      }
+      TemplateNode::Fragment(vec) => {
+        let last_index = last_index.unwrap_or(vec.len() - 1);
+
+        for i in (0..=last_index).rev() {
+          let last = &vec[i];
+
+          if let TemplateNode::Node(node) = &*last.get() {
+            return Some(node.clone());
+          }
+
+          let last_node = last.get().last(None);
+
+          if last_node.is_some() {
+            return last_node;
+          }
+        }
+
+        None
+      }
+      _ => None,
+    }
+  }
 }
 
 impl<'a> IntoIterator for &'a TemplateNode {
