@@ -244,10 +244,10 @@ where
     let index = self.index.0;
     self
       .arr
-      .peek()
+      .get()
       .clone()
       .map(move |arr| &arr[*index.get()])
-      .peek()
+      .get()
   }
 }
 

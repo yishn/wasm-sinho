@@ -339,12 +339,7 @@ where
     self
   }
 
-  pub fn attribute(
-    self,
-    name: impl Into<JsString>,
-    mut attr: PropAttribute<T, J>,
-  ) -> Self {
-    attr.name = Some(name.into());
+  pub fn attribute(self, attr: PropAttribute<T, J>) -> Self {
     self.attr.1.set(Some(attr.type_erased()));
     self
   }

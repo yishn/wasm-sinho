@@ -14,7 +14,7 @@ use std::{
 use wasm_bindgen::UnwrapThrowExt;
 
 #[derive(Debug, Default, Clone, Copy, Hash, PartialEq, Eq)]
-pub(super) struct ScopeId(usize);
+pub(crate) struct ScopeId(usize);
 
 impl ScopeId {
   fn root() -> Self {
@@ -81,8 +81,8 @@ pub(super) static SCOPES: &'static LocalKey<RefCell<HashMap<ScopeId, Scope>>> =
 pub(super) static GLOBAL_STATE: &'static LocalKey<RefCell<GlobalState>> =
   &_GLOBAL_STATE;
 
-pub(super) struct Scope {
-  pub(super) id: ScopeId,
+pub(crate) struct Scope {
+  pub(crate) id: ScopeId,
   pub(super) owner: ManuallyDrop<Owner>,
   pub(super) parent: Option<ScopeId>,
   pub(super) subscopes: Vec<ScopeId>,
@@ -128,7 +128,7 @@ impl Scope {
     Global::with_mut(SCOPES, |scopes| f(scopes.get_mut(&id)))
   }
 
-  pub(super) fn with_current_scope<T>(f: impl FnOnce(&Scope) -> T) -> T {
+  pub(crate) fn with_current_scope<T>(f: impl FnOnce(&Scope) -> T) -> T {
     let id = Global::with(GLOBAL_STATE, |s| s.curr_scope);
     Scope::with_scope(id, |x| f(x.unwrap_throw()))
   }
@@ -140,7 +140,7 @@ impl Scope {
     Scope::with_scope_mut(id, |x| f(x.unwrap_throw()))
   }
 
-  pub(super) fn run<T>(id: ScopeId, f: impl FnOnce() -> T) -> Option<T> {
+  pub(crate) fn run<T>(id: ScopeId, f: impl FnOnce() -> T) -> Option<T> {
     let prev_scope = Global::with_mut(GLOBAL_STATE, |s| {
       std::mem::replace(&mut s.curr_scope, id)
     });

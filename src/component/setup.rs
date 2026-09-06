@@ -1,7 +1,8 @@
 use super::{Event, EventType, Prop};
 use crate::{
   Source,
-  scope::{SignalLike, use_effect_once},
+  scope::{Scope, SignalLike, use_effect_once},
+  use_batch,
 };
 use js_sys::{Function, JsOption, JsString};
 use std::ops::Deref;
@@ -129,7 +130,16 @@ where
     let value = self.value;
 
     use_effect_once(move || {
-      value.get().as_ref().cloned().map(|listener| {
+      value.get().as_ref().cloned().map(|f| {
+        let scope_id = Scope::with_current_scope(|scope| scope.id);
+        let listener = Closure::<dyn FnMut(JsValue)>::own(move |evt| {
+          Scope::run(scope_id, || {
+            use_batch(|| f.call(&JsValue::UNDEFINED, (&evt,)))
+          });
+        })
+        .into_js_value()
+        .unchecked_into();
+
         add_event_listener(&html_element, &js_name, &listener);
 
         move || remove_event_listener(&html_element, &js_name, &listener)

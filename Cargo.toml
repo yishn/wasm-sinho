@@ -16,4 +16,4 @@ web-sys = { version = "0.3.104", features = [
 ] }
 
 [workspace]
-members = ["./sinho-proc-macros", "./examples/*"]
+members = ["./sinho-proc-macros", "./examples/*", "examples/02-todo"]

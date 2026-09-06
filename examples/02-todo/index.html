@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Page Title</title>
+  </head>
+  <body>
+    <script type="module">
+      import { components, defineComponents } from "./pkg/todo.js";
+
+      defineComponents("my-");
+
+      const app = new components.App();
+      document.body.append(app);
+    </script>
+  </body>
+</html>

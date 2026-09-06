@@ -130,10 +130,10 @@ impl Effect {
 
       for &source in &effect_inner.deps {
         source
-          .inner
+          .effects
           .try_write()
           .ok()
-          .map(|mut source| source.effects.retain(|effect| effect != self));
+          .map(|mut effects| effects.retain(|effect| effect != self));
       }
 
       effect_inner.deps.clear();

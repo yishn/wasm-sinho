@@ -5,13 +5,13 @@ use super::{
 use crate::{
   Component, Source, component,
   scope::{
-    IntoSignalLike, RefSignal, Signal, SignalLike, use_batch, use_effect,
-    use_effect_once,
+    IntoSignalLike, RefSignal, Scope, Signal, SignalLike, use_batch,
+    use_effect, use_effect_once,
   },
   use_signal,
 };
 use js_sys::{Boolean, Function, JsString, Number, Object};
-use std::{ops::Deref, rc::Rc};
+use std::rc::Rc;
 use wasm_bindgen::{
   JsCast, JsValue, UnwrapThrowExt,
   convert::FromWasmAbi,
@@ -183,12 +183,7 @@ impl ElementBuilder {
       let value = value.clone();
 
       use_effect(move || {
-        set_prop(
-          &node,
-          &prop,
-          &value.get().to_js(),
-          self.set_prop_heuristic,
-        );
+        set_prop(&node, &prop, &value.get().to_js(), self.set_prop_heuristic);
       });
     }));
     self
@@ -211,10 +206,12 @@ impl ElementBuilder {
       let f = f.clone();
 
       use_effect_once(move || {
-        let listener =
-          Closure::<dyn FnMut(E)>::own(move |evt| use_batch(|| f(evt)))
-            .into_js_value()
-            .unchecked_into::<Function>();
+        let scope_id = Scope::with_current_scope(|scope| scope.id);
+        let listener = Closure::<dyn FnMut(E)>::own(move |evt| {
+          Scope::run(scope_id, || use_batch(|| f(evt)));
+        })
+        .into_js_value()
+        .unchecked_into::<Function>();
 
         add_event_listener(&node, &event, &listener);
 

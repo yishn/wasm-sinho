@@ -225,20 +225,6 @@ where
   }
 }
 
-pub(super) struct SignalInner {
-  pub(super) effects: Vec<Effect>,
-  pub(super) value: Box<dyn Any>,
-}
-
-impl Debug for SignalInner {
-  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    f.debug_struct("SignalInner")
-      .field("effects", &self.effects)
-      .field("value", &self.value)
-      .finish()
-  }
-}
-
 #[derive(Debug, Clone, Copy, Default, Hash)]
 pub(super) struct Unknown;
 
@@ -247,7 +233,8 @@ pub(super) struct Unknown;
 /// Read it through [`SignalLike::get`] or [`SignalLike::peek`], and mutate it
 /// through the paired [`SignalSetter`] returned by [`use_signal`].
 pub struct Signal<T> {
-  pub(super) inner: GenerationalBox<SignalInner>,
+  pub(super) effects: GenerationalBox<Vec<Effect>>,
+  pub(super) value: GenerationalBox<Box<dyn Any>>,
   phantom: PhantomData<T>,
 }
 
@@ -255,23 +242,18 @@ impl<T> Signal<T>
 where
   T: 'static,
 {
-  pub(super) fn from_inner(inner: GenerationalBox<SignalInner>) -> Self {
+  pub(super) fn new(scope: &Scope, value: T) -> Self {
     Self {
-      inner,
+      effects: scope.owner.insert(vec![]),
+      value: scope.owner.insert(Box::new(value)),
       phantom: PhantomData,
     }
   }
 
-  pub(super) fn new(scope: &Scope, value: T) -> Self {
-    Self::from_inner(scope.owner.insert(SignalInner {
-      value: Box::new(value),
-      effects: vec![],
-    }))
-  }
-
   pub(crate) fn transmute<U>(&self) -> Signal<U> {
     Signal {
-      inner: self.inner,
+      effects: self.effects,
+      value: self.value,
       phantom: PhantomData,
     }
   }
@@ -289,27 +271,31 @@ where
         && !s.curr_untracked
       {
         curr_effect.inner.write().deps.push(self.transmute());
-        self.inner.write().effects.push(curr_effect);
+        self.effects.write().push(curr_effect);
       }
     });
 
-    SignalRef::GenRef(self.inner.read().map(|r| {
-      Ref::map(r, |inner| inner.value.downcast_ref::<T>().unwrap_throw())
-    }))
+    SignalRef::GenRef(
+      self
+        .value
+        .read()
+        .map(|r| Ref::map(r, |value| value.downcast_ref::<T>().unwrap_throw())),
+    )
   }
 }
 
 impl<T> Debug for Signal<T> {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     f.debug_struct("Signal")
-      .field("inner", &self.inner.read())
+      .field("effects", &self.effects.read())
+      .field("value", &self.value.read())
       .finish()
   }
 }
 
 impl<T> PartialEq for Signal<T> {
   fn eq(&self, other: &Self) -> bool {
-    GenerationalBox::ptr_eq(&self.inner, &other.inner)
+    GenerationalBox::ptr_eq(&self.value, &other.value)
   }
 }
 
@@ -318,7 +304,8 @@ impl<T> Eq for Signal<T> {}
 impl<T> Clone for Signal<T> {
   fn clone(&self) -> Self {
     Self {
-      inner: self.inner.clone(),
+      effects: self.effects.clone(),
+      value: self.value.clone(),
       phantom: PhantomData,
     }
   }
@@ -343,7 +330,7 @@ where
           s.curr_batch_updaters.push(Box::new(f));
         }
 
-        for &effect in &self.0.inner.read().effects {
+        for &effect in self.0.effects.read().iter() {
           if effect.priority {
             s.curr_batch_priority_effects.push(effect);
           } else {
@@ -365,12 +352,12 @@ where
   /// Queues replacement of the value and notifies dependent effects.
   pub fn set(&self, value: T) {
     let signal = self.0;
-    self.queue(Some(move || signal.inner.write().value = Box::new(value)));
+    self.queue(Some(move || *signal.value.write() = Box::new(value)));
   }
 
   /// Replaces the value without notifying dependent effects.
   pub fn set_silently(&self, value: T) {
-    self.0.inner.write().value = Box::new(value);
+    *self.0.value.write() = Box::new(value);
   }
 
   /// Replaces the value, notifying dependents only when it differs.
@@ -379,8 +366,8 @@ where
     T: PartialEq,
   {
     let eq = {
-      let signal_ref = self.0.inner.read();
-      let current_value = signal_ref.value.downcast_ref::<T>().unwrap_throw();
+      let current_value_ref = self.0.value.read();
+      let current_value = current_value_ref.downcast_ref::<T>().unwrap_throw();
 
       &value == current_value
     };
@@ -400,18 +387,18 @@ where
 
   /// Mutates the value in place without notifying dependent effects.
   pub fn update_mut_silently(&self, f: impl FnOnce(&mut T) + 'static) {
-    f(self.0.inner.write().value.downcast_mut().unwrap_throw());
+    f(self.0.value.write().downcast_mut().unwrap_throw());
   }
 
   /// Replaces the value with the result of `f` and notifies dependents.
   pub fn update(&self, f: impl FnOnce(&T) -> T + 'static) {
-    let value = f(self.0.inner.read().value.downcast_ref().unwrap_throw());
+    let value = f(self.0.value.read().downcast_ref().unwrap_throw());
     self.set(value);
   }
 
   /// Replaces the value with the result of `f` without notifying dependents.
   pub fn update_silently(&self, f: impl FnOnce(&T) -> T + 'static) {
-    let value = f(self.0.inner.read().value.downcast_ref().unwrap_throw());
+    let value = f(self.0.value.read().downcast_ref().unwrap_throw());
     self.set_silently(value);
   }
 
@@ -420,7 +407,7 @@ where
   where
     T: PartialEq,
   {
-    let value = f(self.0.inner.read().value.downcast_ref().unwrap_throw());
+    let value = f(self.0.value.read().downcast_ref().unwrap_throw());
     self.set_eq(value);
   }
 
