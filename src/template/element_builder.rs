@@ -226,7 +226,7 @@ impl ElementBuilder {
       self.children = Box::new(children);
     } else {
       self.element_updaters.push(Box::new(move |node| {
-        for child in children.build().get().into_iter() {
+        for child in children.build().into_iter() {
           node.append_child(&child).unwrap_throw();
         }
       }));
@@ -237,7 +237,7 @@ impl ElementBuilder {
 }
 
 impl Template for ElementBuilder {
-  fn build(&self) -> Signal<TemplateNode> {
+  fn build(&self) -> TemplateNode {
     let node = (self.create_element)();
 
     provide_renderer_state(
@@ -256,7 +256,7 @@ impl Template for ElementBuilder {
     if self.transparent {
       self.children.build()
     } else {
-      use_signal(TemplateNode::Node(node)).0
+      TemplateNode::Node(node)
     }
   }
 }

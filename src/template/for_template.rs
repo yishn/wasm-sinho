@@ -6,9 +6,8 @@ use crate::{
     use_effect_with_deps, use_signal, use_subscope,
   },
 };
-use std::{
-  borrow::Borrow, collections::HashMap, fmt::Debug, hash::Hash, rc::Rc,
-};
+use indexmap::IndexMap;
+use std::{borrow::Borrow, cell::RefCell, fmt::Debug, hash::Hash, rc::Rc};
 use wasm_bindgen::{UnwrapThrowExt, prelude::wasm_bindgen};
 use web_sys::Node;
 
@@ -27,12 +26,12 @@ struct Removed<K> {
 fn get_index_map<T, K>(
   arr: &[T],
   key_f: impl Fn(&T, usize) -> K,
-  prev_index_map: &HashMap<Rc<K>, usize>,
-) -> (HashMap<Rc<K>, usize>, Vec<Removed<K>>)
+  prev_index_map: &IndexMap<Rc<K>, usize>,
+) -> (IndexMap<Rc<K>, usize>, Vec<Removed<K>>)
 where
   K: Eq + Hash,
 {
-  let mut index_map = HashMap::new();
+  let mut index_map = IndexMap::new();
 
   for i in 0..arr.len() {
     let key = Rc::new(key_f(arr.get(i).unwrap_throw(), i));
@@ -72,12 +71,12 @@ enum ArrMutation<K> {
 fn use_arr_mutation<T, K>(
   arr: impl IntoSignalLike<Target = [T]>,
   key_f: impl Fn(&T, usize) -> K + 'static,
-) -> Signal<(Vec<ArrMutation<K>>, HashMap<Rc<K>, usize>)>
+) -> Signal<(Vec<ArrMutation<K>>, IndexMap<Rc<K>, usize>)>
 where
   T: 'static,
   K: Eq + Hash + 'static,
 {
-  let (result, result_setter) = use_signal((vec![], HashMap::new()));
+  let (result, result_setter) = use_signal((vec![], IndexMap::new()));
   let arr = Rc::new(arr.into_signal_like()) as Rc<dyn SignalLike<Target = [T]>>;
 
   use_effect_with_deps(
@@ -254,7 +253,7 @@ where
 }
 
 struct KeyMeta {
-  nodes: Signal<TemplateNode>,
+  nodes: TemplateNode,
   _handle: ScopeHandle,
 }
 
@@ -263,16 +262,19 @@ where
   T: 'static,
   K: Eq + Hash + 'static,
 {
-  fn build(&self) -> Signal<TemplateNode> {
+  fn build(&self) -> TemplateNode {
     let arr = self.arr.clone();
     let key_f = self.key_f.clone();
     let children = self.children.clone();
 
-    let anchor_node = create_anchor();
-    let (anchor, _) = use_signal::<TemplateNode>(anchor_node.clone().into());
-    let (subnodes, subnodes_setter) = use_signal::<TemplateNode>(vec![].into());
-    let (nodes, _) = use_signal::<TemplateNode>(vec![anchor, subnodes].into());
-    let mut key_map = HashMap::<Rc<K>, KeyMeta>::new();
+    let anchor = create_anchor();
+    let item_nodes = Rc::new(RefCell::new(vec![]));
+    let nodes = TemplateNode::from(vec![
+      anchor.clone().into(),
+      TemplateNode::Fragment(item_nodes.clone()),
+    ]);
+
+    let mut key_map = IndexMap::<Rc<K>, KeyMeta>::new();
     let mutation_result =
       use_arr_mutation(self.arr.clone(), move |x, i| key_f(x, i));
 
@@ -282,17 +284,12 @@ where
           match mutation {
             ArrMutation::Remove(key, i) => {
               let i = *i;
-              let key_meta = key_map.remove(key);
+              let key_meta = key_map.shift_remove(key);
 
-              subnodes_setter.update_mut(move |subnodes| {
-                let TemplateNode::Fragment(subnodes) = subnodes else {
-                  panic!()
-                };
-                subnodes.remove(i);
-              });
+              item_nodes.borrow_mut().remove(i);
 
               if let Some(key_meta) = key_meta {
-                for node in key_meta.nodes.get().into_iter() {
+                for node in &key_meta.nodes {
                   node.parent_node().map(|parent| parent.remove_child(&node));
                 }
               }
@@ -330,22 +327,16 @@ where
 
                 let result = children(item, index).build();
 
-                subnodes_setter.update_mut(move |subnodes| {
-                  let TemplateNode::Fragment(subnodes) = subnodes else {
-                    panic!()
-                  };
-
-                  subnodes.insert(i, result);
-                });
+                item_nodes.borrow_mut().insert(i, result.clone());
 
                 let mut item_anchor = if i > 0 {
-                  subnodes.get().last(Some(i - 1))
+                  TemplateNode::Fragment(item_nodes.clone()).last(Some(i - 1))
                 } else {
                   None
                 }
-                .unwrap_or_else(|| anchor_node.clone());
+                .unwrap_or_else(|| anchor.clone());
 
-                for node in result.get().into_iter() {
+                for node in &result {
                   item_anchor.parent_node().map(|parent| {
                     parent
                       .insert_before(&node, item_anchor.next_sibling().as_ref())
@@ -367,25 +358,22 @@ where
             ArrMutation::Move(key, from, to) => {
               let (from, to) = (*from, *to);
               let key_meta = key_map.get(key);
-              let nodes = key_meta.map(|key_meta| key_meta.nodes);
 
-              subnodes_setter.update_mut(move |subnodes| {
-                let TemplateNode::Fragment(subnodes) = subnodes else {
-                  panic!();
-                };
-
-                subnodes.remove(from);
-              });
+              item_nodes.borrow_mut().remove(from);
+              item_nodes.borrow_mut().insert(
+                to,
+                key_meta.map(|meta| meta.nodes.clone()).unwrap_or_default(),
+              );
 
               let mut item_anchor = if to > 0 {
-                subnodes.get().last(Some(to - 1))
+                TemplateNode::Fragment(item_nodes.clone()).last(Some(to - 1))
               } else {
                 None
               }
-              .unwrap_or_else(|| anchor_node.clone());
+              .unwrap_or_else(|| anchor.clone());
 
-              if let Some(nodes) = nodes {
-                for node in nodes.get().into_iter() {
+              if let Some(key_meta) = key_meta {
+                for node in &key_meta.nodes {
                   item_anchor.parent_node().map(|parent| {
                     parent
                       .insert_before(&node, item_anchor.next_sibling().as_ref())

@@ -1,9 +1,6 @@
-use crate::{
-  scope::{IntoSignalLike, Signal, SignalLike, use_effect},
-  use_signal,
-};
+use crate::scope::{IntoSignalLike, SignalLike, use_effect};
 use js_sys::JsString;
-use std::{borrow::Borrow, ops::Deref};
+use std::{cell::RefCell, ops::Deref, rc::Rc};
 use wasm_bindgen::prelude::wasm_bindgen;
 use web_sys::Node;
 
@@ -19,7 +16,7 @@ extern "C" {
 #[derive(Debug, Clone)]
 pub enum TemplateNode {
   Node(Node),
-  Fragment(Vec<Signal<TemplateNode>>),
+  Fragment(Rc<RefCell<Vec<TemplateNode>>>),
 }
 
 impl TemplateNode {
@@ -31,19 +28,19 @@ impl TemplateNode {
         Some(node.clone())
       }
       TemplateNode::Fragment(vec) => {
-        let last_index = last_index.unwrap_or(vec.len() - 1);
-        if last_index >= vec.len() {
+        let last_index = last_index.unwrap_or(vec.borrow().len() - 1);
+        if last_index >= vec.borrow().len() {
           panic!("out of bounds");
         }
 
         for i in (0..=last_index).rev() {
-          let last = &vec[i];
+          let last = &vec.borrow()[i];
 
-          if let TemplateNode::Node(node) = &*last.get() {
+          if let TemplateNode::Node(node) = last {
             return Some(node.clone());
           }
 
-          let last_node = last.get().last(None);
+          let last_node = last.last(None);
 
           if last_node.is_some() {
             return last_node;
@@ -57,6 +54,12 @@ impl TemplateNode {
   }
 }
 
+impl Default for TemplateNode {
+  fn default() -> Self {
+    vec![].into()
+  }
+}
+
 impl<'a> IntoIterator for &'a TemplateNode {
   type Item = Node;
   type IntoIter = Box<dyn Iterator<Item = Node> + 'a>;
@@ -64,11 +67,16 @@ impl<'a> IntoIterator for &'a TemplateNode {
   fn into_iter(self) -> Self::IntoIter {
     match self {
       TemplateNode::Node(node) => Box::new([node.clone()].into_iter()),
-      TemplateNode::Fragment(template_nodes) => {
-        Box::new(template_nodes.iter().flat_map(|template_node| {
-          template_node.get().into_iter().collect::<Vec<_>>()
-        }))
-      }
+      TemplateNode::Fragment(nodes) => Box::new(
+        nodes
+          .borrow()
+          .iter()
+          .flat_map(|template_node| {
+            template_node.into_iter().collect::<Vec<_>>()
+          })
+          .collect::<Vec<_>>()
+          .into_iter(),
+      ),
     }
   }
 }
@@ -79,19 +87,19 @@ impl From<Node> for TemplateNode {
   }
 }
 
-impl From<Vec<Signal<TemplateNode>>> for TemplateNode {
-  fn from(template_nodes: Vec<Signal<TemplateNode>>) -> Self {
-    TemplateNode::Fragment(template_nodes)
+impl From<Vec<TemplateNode>> for TemplateNode {
+  fn from(template_nodes: Vec<TemplateNode>) -> Self {
+    TemplateNode::Fragment(Rc::new(RefCell::new(template_nodes)))
   }
 }
 
 pub trait Template: 'static {
-  fn build(&self) -> Signal<TemplateNode>;
+  fn build(&self) -> TemplateNode;
 }
 
 impl Template for () {
-  fn build(&self) -> Signal<TemplateNode> {
-    use_signal(TemplateNode::Fragment(vec![])).0
+  fn build(&self) -> TemplateNode {
+    TemplateNode::default()
   }
 }
 
@@ -103,9 +111,9 @@ macro_rules! impl_into_template_for_tuples {
     where
       $( $A: Template, )+
     {
-      fn build(&self) -> Signal<TemplateNode> {
+      fn build(&self) -> TemplateNode {
         let ($( $A, )+) = self;
-        use_signal(TemplateNode::Fragment(vec![$( $A.build() ),+])).0
+        vec![$( $A.build() ),+].into()
       }
     }
 
@@ -127,9 +135,9 @@ impl_into_template_for_tuples!(
 impl<S> Template for S
 where
   S: IntoSignalLike + Clone + 'static,
-  S::Target: Borrow<str>,
+  S::Target: std::borrow::Borrow<str>,
 {
-  fn build(&self) -> Signal<TemplateNode> {
+  fn build(&self) -> TemplateNode {
     let node = create_text_node();
     let signal = self.clone().into_signal_like();
 
@@ -137,11 +145,12 @@ where
       let node = node.clone();
 
       move || {
+        use std::borrow::Borrow;
         let text_content = signal.get().deref().borrow().into();
         set_text_content(&node, &text_content);
       }
     });
 
-    use_signal(TemplateNode::Node(node)).0
+    TemplateNode::Node(node)
   }
 }

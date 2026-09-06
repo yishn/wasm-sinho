@@ -126,9 +126,15 @@ where
               let component = props.0.downcast_ref::<C>().unwrap_throw();
               let nodes = component.render().build();
 
-              for node in &*nodes.get() {
+              for node in &nodes {
                 shadow_root.append_child(&node).unwrap_throw();
               }
+
+              _use_effect_once(|| {
+                let shadow_root = shadow_root.clone();
+
+                move || shadow_root.set_inner_html("")
+              });
 
               // Run mount effects
 

@@ -2,9 +2,8 @@ use super::{Template, TemplateNode, use_renderer_state};
 use crate::{
   IntoSignalLike, SignalLike,
   scope::{Signal, use_effect_with_deps, use_memo_eq, use_subscope},
-  use_signal,
 };
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{UnwrapThrowExt, prelude::wasm_bindgen};
 use web_sys::Node;
 
@@ -35,7 +34,7 @@ impl If {
 }
 
 impl Template for If {
-  fn build(&self) -> Signal<TemplateNode> {
+  fn build(&self) -> TemplateNode {
     let renderer_state = use_renderer_state();
     renderer_state.get().if_conditions.borrow_mut().clear();
 
@@ -68,7 +67,7 @@ impl ElseIf {
 }
 
 impl Template for ElseIf {
-  fn build(&self) -> Signal<TemplateNode> {
+  fn build(&self) -> TemplateNode {
     let renderer_state = use_renderer_state();
     let prev_conditions = renderer_state.get().if_conditions.borrow().clone();
 
@@ -90,45 +89,42 @@ impl Template for ElseIf {
         move || *(&*condition).get()
       }));
 
-    let anchor_node = create_anchor();
-    let (anchor, _) = use_signal::<TemplateNode>(anchor_node.clone().into());
-    let (subnodes, subnodes_setter) = use_signal::<TemplateNode>(vec![].into());
-    let (nodes, _) = use_signal::<TemplateNode>(vec![anchor, subnodes].into());
+    let anchor = create_anchor();
+    let subnodes = Rc::new(RefCell::new(vec![]));
+    let nodes = TemplateNode::from(vec![
+      anchor.clone().into(),
+      TemplateNode::Fragment(subnodes.clone()),
+    ]);
     let children = self.children.clone();
 
     use_effect_with_deps(
       move || {
         let (_, handle) = use_subscope(|| {
-          let mut before = anchor_node.clone();
-          let mut subnodes = vec![];
+          let mut before = anchor.clone();
 
           if *full_condition.get() {
-            children.build().get().into_iter().for_each(|node| {
+            children.build().into_iter().for_each(|node| {
               before.parent_node().map(|parent| {
                 parent
                   .insert_before(&node, before.next_sibling().as_ref())
                   .unwrap_throw();
               });
 
-              subnodes.push(node.clone());
+              subnodes.borrow_mut().push(node.clone().into());
               before = node;
             });
-
-            subnodes_setter.set(
-              subnodes
-                .into_iter()
-                .map(|node| use_signal(node.into()).0)
-                .collect::<Vec<_>>()
-                .into(),
-            );
           }
         });
 
+        let subnodes = subnodes.clone();
+
         move || {
-          subnodes.get().into_iter().for_each(|node| {
-            node.parent_node().map(|parent| parent.remove_child(&node));
-          });
-          subnodes_setter.set(vec![].into());
+          TemplateNode::Fragment(subnodes.clone())
+            .into_iter()
+            .for_each(|node| {
+              node.parent_node().map(|parent| parent.remove_child(&node));
+            });
+          subnodes.borrow_mut().clear();
 
           drop(handle);
         }
@@ -159,7 +155,7 @@ impl Else {
 }
 
 impl Template for Else {
-  fn build(&self) -> Signal<TemplateNode> {
+  fn build(&self) -> TemplateNode {
     ElseIf {
       condition: Rc::new(|| true),
       children: self.children.clone(),
