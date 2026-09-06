@@ -2,12 +2,15 @@ use super::{Template, TemplateNode};
 use crate::{
   IntoSignalLike, SignalLike,
   scope::{
-    ScopeHandle, Signal, SignalRef, SignalSetter, use_effect,
-    use_effect_with_deps, use_signal, use_subscope,
+    ScopeHandle, Signal, SignalRef, use_effect, use_effect_with_deps,
+    use_signal, use_subscope,
   },
 };
 use indexmap::IndexMap;
-use std::{borrow::Borrow, cell::RefCell, fmt::Debug, hash::Hash, rc::Rc};
+use std::{
+  borrow::Borrow, cell::RefCell, collections::HashMap, fmt::Debug, hash::Hash,
+  rc::Rc,
+};
 use wasm_bindgen::{UnwrapThrowExt, prelude::wasm_bindgen};
 use web_sys::Node;
 
@@ -220,13 +223,15 @@ impl<T, K> Clone for For<T, K> {
 }
 
 pub struct ItemSignal<T> {
+  trigger: Signal<()>,
   arr: Signal<Rc<dyn SignalLike<Target = [T]>>>,
-  index: (Signal<usize>, SignalSetter<usize>),
+  index: Signal<usize>,
 }
 
 impl<T> Clone for ItemSignal<T> {
   fn clone(&self) -> Self {
     Self {
+      trigger: self.trigger.clone(),
       arr: self.arr.clone(),
       index: self.index.clone(),
     }
@@ -242,13 +247,15 @@ where
   type Target = T;
 
   fn get(&self) -> SignalRef<Self::Target> {
-    let index = self.index.0;
+    let index = self.index;
+
+    self.trigger.get();
     self
       .arr
-      .get()
+      .peek()
       .clone()
-      .map(move |arr| &arr[*index.get()])
-      .get()
+      .map(move |arr| &arr[*index.peek()])
+      .peek()
   }
 }
 
@@ -269,12 +276,12 @@ where
 
     let anchor = create_anchor();
     let item_nodes = Rc::new(RefCell::new(vec![]));
-    let nodes = TemplateNode::from(vec![
+    let result = TemplateNode::from(vec![
       anchor.clone().into(),
       TemplateNode::Fragment(item_nodes.clone()),
     ]);
 
-    let mut key_map = IndexMap::<Rc<K>, KeyMeta>::new();
+    let mut key_map = HashMap::<Rc<K>, KeyMeta>::new();
     let mutation_result =
       use_arr_mutation(self.arr.clone(), move |x, i| key_f(x, i));
 
@@ -284,7 +291,7 @@ where
           match mutation {
             ArrMutation::Remove(key, i) => {
               let i = *i;
-              let key_meta = key_map.shift_remove(key);
+              let key_meta = key_map.remove(key);
 
               item_nodes.borrow_mut().remove(i);
 
@@ -298,9 +305,11 @@ where
               let (nodes, handle) = use_subscope(|| {
                 let i = *i;
                 let (index, index_setter) = use_signal(i);
+                let (item_trigger, item_trigger_setter) = use_signal(());
                 let item = ItemSignal {
+                  trigger: item_trigger,
                   arr: use_signal(arr.clone()).0,
-                  index: use_signal(i),
+                  index,
                 };
 
                 use_effect({
@@ -308,7 +317,7 @@ where
 
                   move || {
                     if *index.get() < arr.get().len() {
-                      item.index.1.set(*index.get());
+                      item_trigger_setter.set(());
                     }
                   }
                 });
@@ -388,6 +397,6 @@ where
       (mutation_result,),
     );
 
-    nodes
+    result
   }
 }

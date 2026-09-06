@@ -70,6 +70,7 @@ impl Template for ElseIf {
   fn build(&self) -> TemplateNode {
     let renderer_state = use_renderer_state();
     let prev_conditions = renderer_state.get().if_conditions.borrow().clone();
+    let children = self.children.clone();
 
     let full_condition = use_memo_eq({
       let condition = self.condition.clone();
@@ -91,11 +92,10 @@ impl Template for ElseIf {
 
     let anchor = create_anchor();
     let subnodes = Rc::new(RefCell::new(vec![]));
-    let nodes = TemplateNode::from(vec![
+    let result = TemplateNode::from(vec![
       anchor.clone().into(),
       TemplateNode::Fragment(subnodes.clone()),
     ]);
-    let children = self.children.clone();
 
     use_effect_with_deps(
       move || {
@@ -132,7 +132,7 @@ impl Template for ElseIf {
       (full_condition,),
     );
 
-    nodes
+    result
   }
 }
 

@@ -5,7 +5,7 @@ use sinho::{
 };
 use uuid::Uuid;
 use wasm_bindgen::{JsCast, UnwrapThrowExt};
-use web_sys::{HtmlInputElement, Node, console};
+use web_sys::HtmlInputElement;
 
 #[derive(Props, Debug, Clone, Copy)]
 struct TodoListItem {
@@ -80,7 +80,7 @@ impl Component for TodoList {
   fn render(self) -> impl Template {
     h!(ul).children(
       //
-      For::each(self.list, |x, _| x.0).children(move |item, _| {
+      For::each(self.list, |item, _| item.0).children(move |item, _| {
         h!(li).children(h!(
           TodoListItem::default()
             .id(move || item.get().0)
@@ -138,14 +138,16 @@ impl Component for App {
                 let input = input.unchecked_ref::<HtmlInputElement>();
                 let text = input.value();
 
-                input.set_value("");
-                input.focus().ok();
-                todos_setter.update_mut(|todos| {
-                  todos.push((Uuid::new_v4(), false, text));
-                });
+                if text != "" {
+                  input.set_value("");
+                  input.focus().ok();
+                  todos_setter.update_mut(|todos| {
+                    todos.push((Uuid::new_v4(), false, text));
+                  });
+                }
               }
             })
-            .children("Add"),
+            .children("+"),
           " ",
           h!(button)
             .set("type", "button")
@@ -158,6 +160,17 @@ impl Component for App {
               });
             })
             .children("Sort"),
+          " ",
+          h!(button)
+            .set("type", "button")
+            .on::<web_sys::Event>("click", move |evt| {
+              evt.prevent_default();
+
+              todos_setter.update_mut(|todos| {
+                todos.retain(|item| !item.1);
+              });
+            })
+            .children("Delete Completed"),
         )),
       ),
     )
