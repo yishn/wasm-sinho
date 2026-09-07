@@ -64,7 +64,7 @@ where
   (index_map, removed_from_prev)
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum ArrMutation<K> {
   Add(Rc<K>, usize),
   Remove(Rc<K>, usize),
@@ -398,5 +398,129 @@ where
     );
 
     result
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use std::time::Instant;
+
+  struct Book {
+    name: String,
+    #[allow(unused)]
+    published: u16,
+  }
+
+  fn book(name: &str, published: u16) -> Book {
+    Book {
+      name: name.to_owned(),
+      published,
+    }
+  }
+
+  #[test]
+  fn use_arr_mutation_tracks_additions_removals_and_moves() {
+    let (array, array_setter) = use_signal(vec![
+      book("Book 1", 1992),
+      book("Book 2", 1992),
+      book("Book 3", 2000),
+      book("Book 4", 2024),
+    ]);
+    let (mutations_log, mutations_log_setter) = use_signal(vec![]);
+
+    use_subscope(move || {
+      let mutation_result =
+        use_arr_mutation(array.map(Vec::as_slice), |entry, _| {
+          entry.name.clone()
+        });
+
+      use_effect(move || {
+        mutations_log_setter.update_mut(move |log| {
+          log.extend(mutation_result.get().0.iter().cloned());
+        });
+      });
+
+      assert_eq!(
+        &*mutations_log.get(),
+        &vec![
+          ArrMutation::Add(Rc::new("Book 1".to_owned()), 0),
+          ArrMutation::Add(Rc::new("Book 2".to_owned()), 1),
+          ArrMutation::Add(Rc::new("Book 3".to_owned()), 2),
+          ArrMutation::Add(Rc::new("Book 4".to_owned()), 3),
+        ]
+      );
+
+      mutations_log_setter.set(vec![]);
+      array_setter.set(vec![
+        book("Book 3", 2000),
+        book("Book 6", 2025),
+        book("Book 1", 1992),
+        book("Book 5", 2024),
+      ]);
+
+      assert_eq!(
+        &*mutations_log.get(),
+        &vec![
+          ArrMutation::Remove(Rc::new("Book 2".to_owned()), 1),
+          ArrMutation::Remove(Rc::new("Book 4".to_owned()), 2),
+          ArrMutation::Move(Rc::new("Book 3".to_owned()), 1, 0),
+          ArrMutation::Add(Rc::new("Book 6".to_owned()), 1),
+          ArrMutation::Add(Rc::new("Book 5".to_owned()), 3),
+        ]
+      );
+
+      mutations_log_setter.set(vec![]);
+      array_setter.update_mut(|books| {
+        books.sort_by(|left, right| left.name.cmp(&right.name))
+      });
+
+      assert_eq!(
+        &*mutations_log.get(),
+        &vec![
+          ArrMutation::Move(Rc::new("Book 1".to_owned()), 2, 0),
+          ArrMutation::Move(Rc::new("Book 5".to_owned()), 3, 2),
+        ]
+      );
+    });
+  }
+
+  #[test]
+  fn use_arr_mutation_repeated_list_updates_smoke_test() {
+    let size = 200;
+    let iterations = 400;
+    let (array, array_setter) = use_signal((0..size).collect::<Vec<_>>());
+    let (total_mutations, total_mutations_setter) = use_signal(0usize);
+
+    use_subscope(move || {
+      let mutation_result =
+        use_arr_mutation(array.map(Vec::as_slice), |entry, _| *entry);
+
+      use_effect(move || {
+        let mutation_count = mutation_result.get().0.len();
+        total_mutations_setter.update(move |total| total + mutation_count);
+      });
+
+      let start = Instant::now();
+
+      for iteration in 0..iterations {
+        let shift = iteration % size;
+
+        array_setter.update(move |items| {
+          let mut items = items.clone();
+          items.rotate_left(shift);
+          items
+        });
+      }
+
+      assert!(
+        *total_mutations.get() > 0,
+        "expected repeated list updates to produce mutations"
+      );
+      println!(
+        "[benchmark] use_arr_mutation: {iterations} updates on {size} items in {:.2?}",
+        start.elapsed()
+      );
+    });
   }
 }

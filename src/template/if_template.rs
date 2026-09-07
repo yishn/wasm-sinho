@@ -1,7 +1,7 @@
 use super::{Template, TemplateNode, use_renderer_state};
 use crate::{
   IntoSignalLike, SignalLike,
-  scope::{Signal, use_effect_with_deps, use_memo_eq, use_subscope},
+  scope::{use_effect_with_deps, use_memo_eq, use_subscope},
 };
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{UnwrapThrowExt, prelude::wasm_bindgen};

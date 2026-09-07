@@ -5,10 +5,9 @@ use super::{
 use crate::{
   Component, Source, component,
   scope::{
-    IntoSignalLike, RefSignal, Scope, Signal, SignalLike, use_batch,
-    use_effect, use_effect_once,
+    IntoSignalLike, RefSignal, Scope, SignalLike, use_batch, use_effect,
+    use_effect_once,
   },
-  use_signal,
 };
 use js_sys::{Boolean, Function, JsString, Number, Object};
 use std::rc::Rc;
