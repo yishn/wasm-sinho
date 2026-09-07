@@ -1,6 +1,6 @@
 use js_sys::Number;
 use sinho::{
-  Component, CustomEvent, CustomEventOpts, Event, If, Prop, Props, SignalLike,
+  Component, CustomEvent, CustomEventOpts, EventProp, If, Prop, Props, SignalLike,
   Template, classnames, h, use_effect, use_ref, use_signal,
 };
 use wasm_bindgen::JsCast;
@@ -43,7 +43,7 @@ impl Component for Counter {
 
 #[derive(Props, Debug, Default, Clone, Copy)]
 struct App {
-  on_count_change: Event<CustomEvent<Number>>,
+  on_count_change: EventProp<CustomEvent<Number>>,
 }
 
 impl Component for App {

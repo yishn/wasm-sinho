@@ -296,13 +296,13 @@ where
   }
 }
 
-pub struct Event<E> {
+pub struct EventProp<E> {
   pub(super) js_name: RefSignal<Option<JsString>>,
   pub(super) value: RefSignal<Option<Function<fn(JsValue) -> JsValue>>>,
   phantom: PhantomData<E>,
 }
 
-impl<E> Event<E>
+impl<E> EventProp<E>
 where
   E: EventType,
 {
@@ -328,7 +328,8 @@ where
   pub fn dispatch(&self, opts: E::Options) -> bool {
     let renderer_state = use_renderer_state();
 
-    if let Some(html_element) = renderer_state.get().component_element.as_ref() {
+    if let Some(html_element) = renderer_state.get().component_element.as_ref()
+    {
       let evt =
         E::new(self.js_name.get().clone().unwrap_or_default(), opts).into();
 
@@ -343,21 +344,21 @@ where
       f(x.dyn_ref::<E>().expect_throw("type mismatch"));
     });
 
-    self.value.force_set(Source::new(Some(
-      closure.into_js_value().unchecked_into(),
-    )));
+    self
+      .value
+      .force_set(Source::new(Some(closure.into_js_value().unchecked_into())));
   }
 
   pub fn unset(&self) {
     self.value.set(Source::new(None));
   }
 
-  pub fn set_event(&self, f: Event<E>) {
+  pub fn set_event(&self, f: EventProp<E>) {
     self.value.set(f);
   }
 }
 
-impl<E> SignalLike for Event<E>
+impl<E> SignalLike for EventProp<E>
 where
   E: 'static,
 {
@@ -368,7 +369,7 @@ where
   }
 }
 
-impl<E> Debug for Event<E> {
+impl<E> Debug for EventProp<E> {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     f.debug_struct("Event")
       .field("js_name", &self.js_name)
@@ -377,7 +378,7 @@ impl<E> Debug for Event<E> {
   }
 }
 
-impl<E> Clone for Event<E> {
+impl<E> Clone for EventProp<E> {
   fn clone(&self) -> Self {
     Self {
       js_name: self.js_name.clone(),
@@ -387,9 +388,9 @@ impl<E> Clone for Event<E> {
   }
 }
 
-impl<E> Copy for Event<E> {}
+impl<E> Copy for EventProp<E> {}
 
-impl<E> Default for Event<E>
+impl<E> Default for EventProp<E>
 where
   E: EventType,
 {
@@ -398,20 +399,11 @@ where
   }
 }
 
-impl<E> From<Event<E>> for JsValue
+impl<E> From<EventProp<E>> for JsValue
 where
   E: 'static,
 {
-  fn from(event: Event<E>) -> Self {
+  fn from(event: EventProp<E>) -> Self {
     create_event(event.js_name.get().clone())
   }
-}
-
-#[doc(hidden)]
-pub trait EventGeneric {
-  type Generic;
-}
-
-impl<E> EventGeneric for Event<E> {
-  type Generic = E;
 }

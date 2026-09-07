@@ -1,6 +1,6 @@
 use js_sys::{Boolean, JsString};
 use sinho::{
-  Component, CustomEvent, CustomEventOpts, Else, Event, For, If, Prop, Props,
+  Component, CustomEvent, CustomEventOpts, Else, EventProp, For, If, Prop, Props,
   RustEvent, SignalLike, Source, Template, h, use_ref, use_signal,
 };
 use uuid::Uuid;
@@ -12,7 +12,7 @@ struct TodoListItem {
   id: Prop<Uuid>,
   completed: Prop<bool>,
   text: Prop<String>,
-  on_completed_change: Event<CustomEvent<Boolean>>,
+  on_completed_change: EventProp<CustomEvent<Boolean>>,
 }
 
 impl Default for TodoListItem {
@@ -33,7 +33,7 @@ impl Default for TodoListItem {
         .default_js_conversion()
         .default_attribute()
         .finish(),
-      on_completed_change: Event::new().finish(),
+      on_completed_change: EventProp::new().finish(),
     }
   }
 }
@@ -64,14 +64,14 @@ impl Component for TodoListItem {
 #[derive(Props, Debug, Clone, Copy)]
 struct TodoList {
   list: Prop<Vec<(Uuid, bool, String)>>,
-  on_completed_change: Event<RustEvent<(Uuid, bool)>>,
+  on_completed_change: EventProp<RustEvent<(Uuid, bool)>>,
 }
 
 impl Default for TodoList {
   fn default() -> Self {
     Self {
       list: Prop::new(vec![]).finish(),
-      on_completed_change: Event::new().finish(),
+      on_completed_change: EventProp::new().finish(),
     }
   }
 }

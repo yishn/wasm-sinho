@@ -1,4 +1,4 @@
-use super::{Event, EventType, Prop};
+use super::{EventProp, EventType, Prop};
 use crate::{
   Source,
   scope::{Scope, SignalLike, use_effect_once},
@@ -114,7 +114,7 @@ where
   }
 }
 
-impl<E> Setup for Event<E>
+impl<E> Setup for EventProp<E>
 where
   E: EventType,
 {
