@@ -1,7 +1,7 @@
 use js_sys::Number;
 use sinho::{
-  Component, CustomEvent, CustomEventOpts, EventProp, If, Prop, Props, SignalLike,
-  Template, classnames, h, use_effect, use_ref, use_signal,
+  Component, CustomEvent, CustomEventOpts, EventProp, If, Prop, Props,
+  SignalLike, Template, classnames, h, use_effect, use_ref, use_signal,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::UnwrapThrowExt;

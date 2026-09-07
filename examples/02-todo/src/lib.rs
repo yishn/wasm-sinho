@@ -1,7 +1,7 @@
 use js_sys::{Boolean, JsString};
 use sinho::{
-  Component, CustomEvent, CustomEventOpts, Else, EventProp, For, If, Prop, Props,
-  RustEvent, SignalLike, Source, Template, h, use_ref, use_signal,
+  Component, CustomEvent, CustomEventOpts, Else, EventProp, For, If, Prop,
+  Props, RustEvent, SignalLike, Source, Template, h, use_ref, use_signal,
 };
 use uuid::Uuid;
 use wasm_bindgen::{JsCast, UnwrapThrowExt};

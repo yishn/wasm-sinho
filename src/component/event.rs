@@ -407,3 +407,12 @@ where
     create_event(event.js_name.get().clone())
   }
 }
+
+#[doc(hidden)]
+pub trait EventGeneric {
+  type Generic;
+}
+
+impl<E> EventGeneric for EventProp<E> {
+  type Generic = E;
+}
