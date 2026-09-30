@@ -5,7 +5,7 @@ use crate::{
   template::use_renderer_state,
   use_ref,
 };
-use js_sys::{Function, JsString};
+use js_sys::{Function, JsGeneric, JsString};
 use std::{any::Any, fmt::Debug, marker::PhantomData, rc::Rc};
 use wasm_bindgen::{
   JsCast, JsError, JsValue, UnwrapThrowExt,
@@ -79,21 +79,28 @@ impl<T> EventOpts<T> {
 #[allow(dead_code)]
 struct __SinhoRustEventDetail {
   detail: Rc<dyn Any>,
-  from_js: Option<Box<dyn Fn(JsValue) -> Result<Rc<dyn Any>, JsValue>>>,
-  to_js: Option<Box<dyn Fn(&dyn Any) -> JsValue>>,
+  from_js:
+    RefSignal<Option<Box<dyn Fn(JsValue) -> Result<Rc<dyn Any>, JsValue>>>>,
+  to_js: RefSignal<Option<Box<dyn Fn(&dyn Any) -> JsValue>>>,
 }
 
 #[wasm_bindgen]
 #[allow(dead_code)]
 impl __SinhoRustEventDetail {
-  fn new<T>(detail: T) -> Self
+  fn new<T>(
+    detail: T,
+    from_js: RefSignal<
+      Option<Box<dyn Fn(JsValue) -> Result<Rc<dyn Any>, JsValue>>>,
+    >,
+    to_js: RefSignal<Option<Box<dyn Fn(&dyn Any) -> JsValue>>>,
+  ) -> Self
   where
     T: 'static,
   {
     Self {
       detail: Rc::new(detail),
-      from_js: None,
-      to_js: None,
+      from_js,
+      to_js,
     }
   }
 
@@ -103,7 +110,7 @@ impl __SinhoRustEventDetail {
 
   #[wasm_bindgen(js_name = "getDetail")]
   pub fn detail_js(&self) -> Result<JsValue, JsError> {
-    if let Some(to_js) = &self.to_js {
+    if let Some(to_js) = &*self.to_js.get() {
       Ok(to_js(&*self.detail))
     } else {
       Err(JsError::new("cannot get detail"))
@@ -112,7 +119,7 @@ impl __SinhoRustEventDetail {
 
   #[wasm_bindgen(js_name = "setDetail")]
   pub fn set_detail_js(&mut self, detail: JsValue) -> Result<(), JsError> {
-    if let Some(from_js) = &self.from_js {
+    if let Some(from_js) = &*self.from_js.get() {
       self.detail =
         from_js(detail).map_err(|_| JsError::new("cannot set detail"))?;
       Ok(())
@@ -207,8 +214,9 @@ pub struct EventProp<T> {
   pub(super) js_name: RefSignal<Option<JsString>>,
   pub(super) value: RefSignal<Option<Function<fn(JsValue) -> JsValue>>>,
   pub(super) from_js:
-    RefSignal<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>,
-  pub(super) to_js: RefSignal<Option<Box<dyn Fn(&T) -> JsValue>>>,
+    RefSignal<Option<Box<dyn Fn(JsValue) -> Result<Rc<dyn Any>, JsValue>>>>,
+  pub(super) to_js: RefSignal<Option<Box<dyn Fn(&dyn Any) -> JsValue>>>,
+  phantom: PhantomData<T>,
 }
 
 impl<T> EventProp<T>
@@ -223,11 +231,55 @@ where
       value,
       from_js: use_ref(None),
       to_js: use_ref(None),
+      phantom: PhantomData,
     }
   }
 
   pub fn js_name(self, value: impl Into<JsString>) -> Self {
     self.js_name.set(Source::new(Some(value.into())));
+    self
+  }
+
+  pub fn default_js_conversion(self) -> Self
+  where
+    T: JsConversion,
+  {
+    self.from_js.set(Source::new(Some(Box::new(|x: JsValue| {
+      T::from_js(x.clone().dyn_into::<T::JsType>()?)
+        .map(|x| Rc::new(x) as Rc<dyn Any>)
+        .map_err(|_| x)
+    })
+      as Box<dyn Fn(JsValue) -> Result<Rc<dyn Any>, JsValue>>)));
+    self.to_js.set(Source::new(Some(Box::new(|x: &dyn Any| {
+      x.downcast_ref::<T>().unwrap().to_js().into()
+    })
+      as Box<dyn Fn(&dyn Any) -> JsValue>)));
+    self
+  }
+
+  pub fn js_conversion<J>(
+    self,
+    from_js: impl Fn(J) -> Result<T, J> + 'static,
+    to_js: impl Fn(&T) -> J + 'static,
+  ) -> Self
+  where
+    J: JsGeneric,
+  {
+    self
+      .from_js
+      .set(Source::new(Some(Box::new(move |x: JsValue| {
+        from_js(x.clone().dyn_into::<J>()?)
+          .map(|x| Rc::new(x) as Rc<dyn Any>)
+          .map_err(|_| x)
+      })
+        as Box<dyn Fn(JsValue) -> Result<Rc<dyn Any>, JsValue>>)));
+    self
+      .to_js
+      .set(Source::new(Some(Box::new(move |x: &dyn Any| {
+        to_js(x.downcast_ref::<T>().unwrap()).into()
+      })
+        as Box<dyn Fn(&dyn Any) -> JsValue>)));
+
     self
   }
 
@@ -249,7 +301,7 @@ where
 
       let evt = _RustEvent::new(
         self.js_name.get().clone().unwrap_or_default(),
-        __SinhoRustEventDetail::new(detail),
+        __SinhoRustEventDetail::new(detail, self.from_js, self.to_js),
         bubbles,
         cancelable,
         composed,
@@ -309,6 +361,7 @@ impl<T> Clone for EventProp<T> {
       value: self.value.clone(),
       from_js: self.from_js.clone(),
       to_js: self.to_js.clone(),
+      phantom: self.phantom.clone(),
     }
   }
 }

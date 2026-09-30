@@ -1,7 +1,7 @@
 use js_sys::JsString;
 use sinho::{
   Component, Else, EventOpts, EventProp, For, If, Prop, Props, SignalLike,
-  Source, Template, h, use_ref, use_signal,
+  Template, h, use_ref, use_signal,
 };
 use uuid::Uuid;
 use wasm_bindgen::{JsCast, UnwrapThrowExt};
@@ -33,7 +33,7 @@ impl Default for TodoListItem {
         .default_js_conversion()
         .default_attribute()
         .finish(),
-      on_completed_change: EventProp::new().finish(),
+      on_completed_change: EventProp::new().default_js_conversion().finish(),
     }
   }
 }
