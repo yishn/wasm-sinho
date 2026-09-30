@@ -71,7 +71,11 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
             #(#docs)*
             pub fn #field_name(
               self,
-              f: impl Fn(&<#field_type as ::sinho::component::EventGeneric>::Generic) + 'static
+              f: impl Fn(
+                &::sinho::component::RustEvent<
+                  <#field_type as ::sinho::component::RustEventGeneric>::Generic
+                >
+              ) + 'static
             ) -> Self {
               self.#field_name.set(f);
               self

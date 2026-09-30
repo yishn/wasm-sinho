@@ -1,24 +1,24 @@
-export function createCustomEvent(name, detail, bubbles, cancelable, composed) {
-  return new CustomEvent(name, {
-    detail,
-    bubbles,
-    cancelable,
-    composed,
-  });
-}
-
-export class RustEvent extends CustomEvent {
+export class RustEvent extends Event {
   constructor(type, detail, bubbles, cancelable, composed) {
     super(type, {
-      detail,
       bubbles,
       cancelable,
       composed,
     });
+
+    this._detail = detail;
   }
 
-  borrowDetail(f) {
-    f(this.detail);
+  _borrowDetail(f) {
+    return f(this._detail);
+  }
+
+  get detail() {
+    return this._detail.getDetail();
+  }
+
+  set detail(value) {
+    this._detail.setDetail(value);
   }
 }
 
@@ -34,7 +34,7 @@ export const _RustEvent = RustEvent;
  * @param {string} name
  * @returns {EventProp}
  */
-export function createEvent(name) {
+export function createEventProp(name) {
   return { type: "event", name };
 }
 

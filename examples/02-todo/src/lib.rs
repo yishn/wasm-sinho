@@ -1,18 +1,18 @@
-use js_sys::{Boolean, JsString};
+use js_sys::JsString;
 use sinho::{
-  Component, CustomEvent, CustomEventOpts, Else, EventProp, For, If, Prop,
-  Props, RustEvent, SignalLike, Source, Template, h, use_ref, use_signal,
+  Component, Else, EventOpts, EventProp, For, If, Prop, Props, SignalLike,
+  Source, Template, h, use_ref, use_signal,
 };
 use uuid::Uuid;
 use wasm_bindgen::{JsCast, UnwrapThrowExt};
-use web_sys::HtmlInputElement;
+use web_sys::{Event, HtmlInputElement};
 
 #[derive(Props, Debug, Clone, Copy)]
 struct TodoListItem {
   id: Prop<Uuid>,
   completed: Prop<bool>,
   text: Prop<String>,
-  on_completed_change: EventProp<CustomEvent<Boolean>>,
+  on_completed_change: EventProp<bool>,
 }
 
 impl Default for TodoListItem {
@@ -44,8 +44,8 @@ impl Component for TodoListItem {
       h!(input)
         .set("type", "checkbox")
         .set("checked", self.completed)
-        .on::<web_sys::Event>("change", move |evt| {
-          self.on_completed_change.dispatch(CustomEventOpts::new(
+        .on::<Event>("change", move |evt| {
+          self.on_completed_change.dispatch(EventOpts::new(
             evt
               .current_target()
               .unwrap_throw()
@@ -64,7 +64,7 @@ impl Component for TodoListItem {
 #[derive(Props, Debug, Clone, Copy)]
 struct TodoList {
   list: Prop<Vec<(Uuid, bool, String)>>,
-  on_completed_change: EventProp<RustEvent<(Uuid, bool)>>,
+  on_completed_change: EventProp<(Uuid, bool)>,
 }
 
 impl Default for TodoList {
@@ -88,11 +88,11 @@ impl Component for TodoList {
             .text(item.map(|item| &item.2))
             .on_completed_change(move |evt| {
               let id = item.get().0;
-              let completed = evt.detail().as_bool().unwrap_throw();
+              let completed = *evt.detail();
 
               self
                 .on_completed_change
-                .dispatch(CustomEventOpts::new((id, completed)));
+                .dispatch(EventOpts::new((id, completed)));
             })
         ))
       }),
@@ -131,7 +131,7 @@ impl Component for App {
           " ",
           h!(button)
             .set("type", "submit")
-            .on::<web_sys::Event>("click", move |evt| {
+            .on::<Event>("click", move |evt| {
               evt.prevent_default();
 
               if let Some(input) = &*add_todo_input_ref.get() {
@@ -151,7 +151,7 @@ impl Component for App {
           " ",
           h!(button)
             .set("type", "button")
-            .on::<web_sys::Event>("click", move |evt| {
+            .on::<Event>("click", move |evt| {
               evt.prevent_default();
 
               todos_setter.update_mut(|todos| {
@@ -163,7 +163,7 @@ impl Component for App {
           " ",
           h!(button)
             .set("type", "button")
-            .on::<web_sys::Event>("click", move |evt| {
+            .on::<Event>("click", move |evt| {
               evt.prevent_default();
 
               todos_setter.update_mut(|todos| {

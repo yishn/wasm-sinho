@@ -1,4 +1,4 @@
-use super::{EventProp, EventType, Prop};
+use super::{EventProp, Prop};
 use crate::{
   Source,
   scope::{Scope, SignalLike, use_effect_once},
@@ -114,9 +114,9 @@ where
   }
 }
 
-impl<E> Setup for EventProp<E>
+impl<T> Setup for EventProp<T>
 where
-  E: EventType,
+  T: 'static,
 {
   fn set_default_name(&self, rust_name: &JsString) {
     if self.js_name.get().is_none() {
