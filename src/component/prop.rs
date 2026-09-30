@@ -1,7 +1,9 @@
 use super::{JsConversion, Setup};
 use crate::{
   IntoSignalLike, Source,
-  scope::{RefSignal, Signal, SignalLike, SignalRef, SignalSetter},
+  scope::{
+    RefSignal, Signal, SignalLike, SignalRef, SignalSetter, use_ref_from_signal,
+  },
   use_ref, use_signal,
 };
 use js_sys::{
@@ -132,16 +134,16 @@ where
   T: 'static,
 {
   pub fn new(default_value: T) -> Self {
-    let default_value = use_ref(Source::new(default_value));
+    let default_value = use_ref(default_value);
 
     Self {
       default_value,
-      value: use_ref(default_value),
+      value: use_ref_from_signal(default_value),
       js_name: use_ref(None::<JsString>),
       from_js: use_ref::<Option<Box<dyn Fn(JsValue) -> Result<T, JsValue>>>>(
-        Source::new(None),
+        None,
       ),
-      to_js: use_ref::<Option<Box<dyn Fn(&T) -> JsValue>>>(Source::new(None)),
+      to_js: use_ref::<Option<Box<dyn Fn(&T) -> JsValue>>>(None),
       attr: use_signal(None),
       phantom: PhantomData,
     }

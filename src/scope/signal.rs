@@ -507,7 +507,7 @@ where
   T: Default + 'static,
 {
   fn default() -> Self {
-    use_ref(Source::new(T::default()))
+    use_ref(T::default())
   }
 }
 
@@ -572,15 +572,22 @@ where
 }
 
 /// Creates a signal whose source can be replaced with another [`SignalLike`] value.
-pub fn use_ref<T>(
-  value: impl IntoSignalLike<Target = T> + 'static,
+pub fn use_ref<T>(value: T) -> RefSignal<T>
+where
+  T: 'static,
+{
+  use_ref_from_signal(Source::new(value))
+}
+
+pub fn use_ref_from_signal<T>(
+  signal: impl IntoSignalLike<Target = T> + 'static,
 ) -> RefSignal<T>
 where
   T: 'static,
 {
-  let (signal, signal_setter) = use_signal(
-    Box::new(value.into_signal_like()) as Box<dyn SignalLike<Target = T>>
-  );
+  let signal = signal.into_signal_like();
+  let (signal, signal_setter) =
+    use_signal(Box::new(signal) as Box<dyn SignalLike<Target = T>>);
   RefSignal(signal, signal_setter)
 }
 

@@ -1,5 +1,6 @@
 use super::{
-  Context, Effect, IntoSignalLike, RefSignal, Source, use_effect_once, use_ref,
+  Context, Effect, IntoSignalLike, RefSignal, use_effect_once, use_ref,
+  use_ref_from_signal,
 };
 use crate::global::Global;
 use generational_box::Owner;
@@ -338,7 +339,7 @@ pub fn provide_context<T, U>(
 where
   T: 'static,
 {
-  let signal = use_ref(value);
+  let signal = use_ref_from_signal(value);
 
   let (result, handle) = use_subscope(|| {
     Scope::with_current_scope_mut(|scope| {
@@ -389,7 +390,7 @@ where
 
     match found {
       FoundSignal::Found(signal) => break signal,
-      FoundSignal::NotFound => break use_ref(Source::new(T::default())),
+      FoundSignal::NotFound => break use_ref(T::default()),
       FoundSignal::Continue => continue,
     }
   };

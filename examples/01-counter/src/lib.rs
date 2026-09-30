@@ -48,7 +48,7 @@ struct App {
 impl Component for App {
   fn render(self) -> impl Template {
     let (count, count_setter) = use_signal(0);
-    let counter = use_ref::<Option<web_sys::Node>>(|| None);
+    let counter = use_ref::<Option<web_sys::Node>>(None);
     let (show_counter, show_counter_setter) = use_signal(true);
 
     use_effect(move || {

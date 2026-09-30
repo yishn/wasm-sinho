@@ -7,11 +7,11 @@ pub mod scope;
 pub mod template;
 
 pub use component::{
-  Component, RustEvent, EventOpts, EventProp, Prop, PropAttribute, Props,
+  Component, EventOpts, EventProp, Prop, PropAttribute, Props, RustEvent,
   use_effect, use_effect_once, use_effect_with_deps,
 };
 pub use scope::{
   IntoSignalLike, SignalLike, Source, flush_batch, use_batch, use_memo,
-  use_memo_eq, use_ref, use_signal,
+  use_memo_eq, use_ref, use_ref_from_signal, use_signal,
 };
 pub use template::{Else, ElseIf, For, If, Portal, Styles, Template};

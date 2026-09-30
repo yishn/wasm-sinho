@@ -107,7 +107,7 @@ impl Component for App {
   fn render(self) -> impl Template {
     let (todos, todos_setter) =
       use_signal(vec![(Uuid::new_v4(), false, "Buy milk".into())]);
-    let add_todo_input_ref = use_ref(Source::new(None));
+    let add_todo_input_ref = use_ref(None);
 
     (
       h!(

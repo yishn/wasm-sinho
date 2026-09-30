@@ -216,13 +216,13 @@ where
   T: 'static,
 {
   pub fn new() -> Self {
-    let value = use_ref(Source::new(None));
+    let value = use_ref(None);
 
     Self {
-      js_name: use_ref(Source::new(None)),
+      js_name: use_ref(None),
       value,
-      from_js: use_ref(Source::new(None)),
-      to_js: use_ref(Source::new(None)),
+      from_js: use_ref(None),
+      to_js: use_ref(None),
     }
   }
 
