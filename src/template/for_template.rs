@@ -29,12 +29,12 @@ where
   T: 'static,
   K: Eq + Hash + 'static,
 {
-  pub fn each<U>(
-    arr: impl IntoSignalLike<Target = U>,
+  pub fn each<A>(
+    arr: impl IntoSignalLike<Target = A>,
     key_f: impl Fn(&T, usize) -> K + 'static,
   ) -> Self
   where
-    U: Borrow<[T]> + 'static,
+    A: Borrow<[T]> + 'static + ?Sized,
   {
     let arr = arr.into_signal_like();
     let arr = arr.map(|arr| arr.borrow());
@@ -62,9 +62,9 @@ impl<T> For<T, usize>
 where
   T: 'static,
 {
-  pub fn each_with_index_key<U>(arr: impl IntoSignalLike<Target = U>) -> Self
+  pub fn each_with_index_key<A>(arr: impl IntoSignalLike<Target = A>) -> Self
   where
-    U: Borrow<[T]> + 'static,
+    A: Borrow<[T]> + 'static + ?Sized,
   {
     Self::each(arr, |_, i| i)
   }

@@ -20,7 +20,7 @@ where
 {
   /// A value owned by a reference-counted source.
   Owned(Rc<dyn Any>, Box<dyn Fn(&dyn Any) -> &T>),
-  /// A value borrowed from a generational signal allocation.
+  /// A value borrowed from a signal.
   GenRef(GenerationalRef<Ref<'static, T>>),
 }
 
@@ -343,7 +343,7 @@ where
     }
   }
 
-  /// Replaces the value and always notifies dependent effects.
+  /// Replaces the value immediately and notifies dependent effects.
   pub fn force_set(&self, value: T) {
     self.set_silently(value);
     self.queue(None::<fn()>);
@@ -469,12 +469,12 @@ impl<T> RefSignal<T>
 where
   T: 'static,
 {
-  /// Replaces the source and always notifies dependent effects.
+  /// Replaces the source immediately and notifies dependent effects.
   pub fn force_set(&self, value: impl IntoSignalLike<Target = T> + 'static) {
     self.1.force_set(Box::new(value.into_signal_like()));
   }
 
-  /// Replaces the source and notifies dependent effects.
+  /// Queues replacement of the source and notifies dependent effects.
   pub fn set(&self, value: impl IntoSignalLike<Target = T> + 'static) {
     self.1.set(Box::new(value.into_signal_like()));
   }
