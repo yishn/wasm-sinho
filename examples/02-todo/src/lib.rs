@@ -1,7 +1,7 @@
 use js_sys::JsString;
 use sinho::{
   Component, Else, EventOpts, EventProp, For, If, Prop, Props, SignalLike,
-  Template, h, use_ref, use_signal,
+  Template, classnames, h, use_ref, use_signal,
 };
 use uuid::Uuid;
 use wasm_bindgen::{JsCast, UnwrapThrowExt};
@@ -42,6 +42,7 @@ impl Component for TodoListItem {
   fn render(self) -> impl Template {
     h!(label).children((
       h!(input)
+        .class(classnames!(("completed", self.completed)))
         .set("type", "checkbox")
         .set("checked", self.completed)
         .on::<Event>("change", move |evt| {

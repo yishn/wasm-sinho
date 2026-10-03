@@ -44,6 +44,12 @@ impl Classnames {
   }
 }
 
+impl Classname for Classnames {
+  fn append_to(&self, string: &mut String) {
+    string.push_str(&self.get());
+  }
+}
+
 impl SignalLike for Classnames {
   type Target = String;
 
@@ -69,7 +75,7 @@ macro_rules! classnames {
     $crate::classnames!(@single $result << ($str, $expr),)
   };
   (@single $result:ident << ($str:literal, $expr:expr), $( $tail:tt )*) => {
-    $result.push(|| $expr.get().then(|| $str));
+    $result.push(move || $crate::SignalLike::get(&$expr).then(|| $str));
     $crate::classnames!(@single $result << $( $tail )*)
   };
 

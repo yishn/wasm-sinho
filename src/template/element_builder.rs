@@ -266,9 +266,10 @@ macro_rules! h {
     $crate::template::ElementBuilder::transparent(|| {
       let renderer_state = $crate::template::use_renderer_state();
 
-      renderer_state.get().component_element.clone()
-        .expect_throw("no component found")
-        .into()
+      ::wasm_bindgen::UnwrapThrowExt::expect_throw(
+        $crate::SignalLike::get(&renderer_state).component_element.clone(),
+        "no component found"
+      ).into()
     })
   };
   ($tag:ident) => {
