@@ -5,7 +5,7 @@ mod for_template;
 mod if_template;
 mod portal;
 mod renderer;
-mod styles;
+mod inline_style;
 mod template;
 
 pub use arr_mutation::*;
@@ -15,5 +15,5 @@ pub use for_template::*;
 pub use if_template::*;
 pub use portal::*;
 pub use renderer::*;
-pub use styles::*;
+pub use inline_style::*;
 pub use template::*;

@@ -1,5 +1,5 @@
 use super::{
-  Classnames, RendererState, Styles, Template, TemplateNode,
+  Classnames, RendererState, InlineStyle, Template, TemplateNode,
   provide_renderer_state, use_renderer_state,
 };
 use crate::{
@@ -38,6 +38,12 @@ extern "C" {
 
 pub trait ToJsValue {
   fn to_js(&self) -> JsValue;
+}
+
+impl ToJsValue for &str {
+  fn to_js(&self) -> JsValue {
+    (*self).into()
+  }
 }
 
 impl ToJsValue for String {
@@ -160,7 +166,7 @@ impl ElementBuilder {
     self.set("class", value)
   }
 
-  pub fn style(mut self, value: Styles) -> Self {
+  pub fn style(mut self, value: InlineStyle) -> Self {
     self.element_updaters.extend(value.element_updaters);
     self
   }

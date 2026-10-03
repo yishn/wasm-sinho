@@ -1,7 +1,7 @@
 use js_sys::JsString;
 use sinho::{
   Component, Else, EventOpts, EventProp, For, If, Prop, Props, SignalLike,
-  Template, classnames, h, use_ref, use_signal,
+  InlineStyle, Template, classnames, h, use_ref, use_signal,
 };
 use uuid::Uuid;
 use wasm_bindgen::{JsCast, UnwrapThrowExt};
@@ -40,25 +40,33 @@ impl Default for TodoListItem {
 
 impl Component for TodoListItem {
   fn render(self) -> impl Template {
-    h!(label).children((
-      h!(input)
-        .class(classnames!(("completed", self.completed)))
-        .set("type", "checkbox")
-        .set("checked", self.completed)
-        .on::<Event>("change", move |evt| {
-          self.on_completed_change.dispatch(EventOpts::new(
-            evt
-              .current_target()
-              .unwrap_throw()
-              .unchecked_ref::<HtmlInputElement>()
-              .checked()
-              .into(),
-          ));
-        }),
-      " ",
-      If::new(self.completed).children(h!(del).children(self.text)),
-      Else::new().children(self.text),
-    ))
+    h!(label)
+      .style(InlineStyle::new().color(move || {
+        if *self.completed.get() {
+          "gray"
+        } else {
+          "black"
+        }
+      }))
+      .children((
+        h!(input)
+          .class(classnames!(("completed", self.completed)))
+          .set("type", "checkbox")
+          .set("checked", self.completed)
+          .on::<Event>("change", move |evt| {
+            self.on_completed_change.dispatch(EventOpts::new(
+              evt
+                .current_target()
+                .unwrap_throw()
+                .unchecked_ref::<HtmlInputElement>()
+                .checked()
+                .into(),
+            ));
+          }),
+        " ",
+        If::new(self.completed).children(h!(del).children(self.text)),
+        Else::new().children(self.text),
+      ))
   }
 }
 
