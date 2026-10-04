@@ -9,12 +9,14 @@ generational-box = "0.7.9"
 wasm-bindgen = "0.2.127"
 js-sys = "0.3.104"
 web-sys = { version = "0.3.104", features = [
-  "CustomEvent",
-  "CustomEventInit",
+  "Event",
   "HtmlElement",
   "ShadowRoot",
+  "Window",
+  "Document",
+  "HtmlHeadElement"
 ] }
 indexmap = "2.14.2"
 
 [workspace]
-members = ["./sinho-proc-macros", "./examples/*", "examples/02-todo"]
+members = ["./sinho-proc-macros", "./examples/*"]
