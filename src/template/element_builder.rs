@@ -1,5 +1,5 @@
 use super::{
-  Classnames, RendererState, InlineStyle, Template, TemplateNode,
+  Classnames, InlineStyle, RendererState, Template, TemplateNode,
   provide_renderer_state, use_renderer_state,
 };
 use crate::{
@@ -28,9 +28,6 @@ extern "C" {
 
   #[wasm_bindgen(js_name = removeEventListener)]
   fn remove_event_listener(node: &Node, name: &JsString, listener: &Function);
-
-  #[wasm_bindgen(js_name = setStyle)]
-  fn set_style(node: &Node, key: JsString, value: JsValue);
 
   #[wasm_bindgen(js_name = setProp)]
   fn set_prop(node: &Node, name: &JsString, value: &JsValue, heuristic: bool);

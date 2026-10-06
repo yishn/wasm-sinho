@@ -44,7 +44,7 @@ export function removeEventListener(node, name, listener) {
  */
 
 const IS_NON_DIMENSIONAL =
-  /acit|ex(?:s|g|n|p|$)|rph|grid|ows|mnc|ntw|ine[ch]|zoo|^ord|itera/i;
+  /^(-|f[lo].*[^se]$|g.{5,}[^ps]$|z|o[pr]|(W.{5})?[lL]i.*(t|mp)$|an|(bo|s).{4}Im|sca|m.{6}[ds]|ta|c.*[st]$|wido|ini)/;
 
 export function setStyle(node, key, value) {
   if (key[0] == "-") {
