@@ -111,6 +111,13 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
   let export_name = name.to_string();
   let start_name =
     syn::Ident::new(&format!("__sinho_component_export_{name}"), name.span());
+  let types = format!(
+    r#"
+      export namespace components {{
+        export class {export_name} extends HTMLElement {{}}
+      }}
+    "#
+  );
 
   quote! {
     impl #impl_generics #name #type_generics #where_clause {
@@ -130,6 +137,9 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
     #[doc(hidden)]
     #[allow(non_snake_case)]
     mod #start_name {
+      #[wasm_bindgen::prelude::wasm_bindgen(typescript_custom_section)]
+      const TYPES: &'static str = #types;
+
       #[wasm_bindgen::prelude::wasm_bindgen(start, skip_typescript)]
       #[allow(non_snake_case)]
       fn #start_name() {

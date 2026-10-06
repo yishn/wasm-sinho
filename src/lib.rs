@@ -17,3 +17,8 @@ pub use scope::{
 pub use template::{
   Else, ElseIf, For, If, InlineStyle, Portal, Style, Template,
 };
+
+use wasm_bindgen::prelude::wasm_bindgen;
+
+#[wasm_bindgen(typescript_custom_section)]
+const TYPES: &'static str = include_str!("./types.d.ts");
