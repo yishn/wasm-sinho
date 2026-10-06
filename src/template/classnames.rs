@@ -88,7 +88,7 @@ macro_rules! classnames {
   };
 
   () => {
-    $crate::template::Classnames::default();
+    $crate::template::Classnames::default()
   };
   ($( $tt:tt )*) => {
     {
@@ -97,4 +97,48 @@ macro_rules! classnames {
       result
     }
   };
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::scope::{use_signal, use_subscope};
+
+  #[test]
+  fn classnames_macro_supports_no_classes() {
+    let classes = classnames!();
+
+    assert_eq!(&*classes.get(), "");
+  }
+
+  #[test]
+  fn classnames_macro_combines_direct_and_optional_classes() {
+    let classes = classnames!("button", Some("primary"), None::<&str>);
+
+    assert_eq!(&*classes.get(), "button primary ");
+  }
+
+  #[test]
+  fn classnames_macro_combines_nested_classnames() {
+    let classes =
+      classnames!("button", classnames!("primary", "rounded"), "large",);
+
+    assert_eq!(&*classes.get(), "button primary rounded large");
+  }
+
+  #[test]
+  fn classnames_macro_updates_conditional_classes() {
+    let (_, handle) = use_subscope(|| {
+      let (is_active, set_active) = use_signal(false);
+      let classes = classnames!("button", ("active", is_active), "rounded");
+
+      assert_eq!(&*classes.get(), "button  rounded");
+
+      set_active.set(true);
+
+      assert_eq!(&*classes.get(), "button active rounded");
+    });
+
+    drop(handle);
+  }
 }
