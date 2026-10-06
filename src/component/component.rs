@@ -21,8 +21,8 @@ use web_sys::{HtmlElement, ShadowRoot};
 
 #[wasm_bindgen(module = "/src/component/component.js")]
 extern "C" {
-  #[wasm_bindgen(reexport = "components", js_name = "exportedComponents")]
-  type ExportedComponents;
+  #[wasm_bindgen(reexport = "components", js_name = "exportedComponents", skip_typescript)]
+  fn exported_components();
 
   #[wasm_bindgen(js_name = "camelCaseToKebabCase")]
   fn camel_case_to_kebab_case(str: &str) -> JsString;
@@ -51,8 +51,8 @@ extern "C" {
   #[wasm_bindgen(js_name = "createComponent")]
   fn _create_component(id: &str, f: Option<&Function>) -> HtmlElement;
 
-  #[wasm_bindgen(js_name = "defineComponents", reexport)]
-  type DefineComponents;
+  #[wasm_bindgen(js_name = "defineComponents", reexport, skip_typescript)]
+  fn define_comopnents();
 }
 
 pub trait Component: Props {
@@ -66,11 +66,11 @@ pub trait Component: Props {
 #[derive(Default)]
 struct MountEffects(Option<RefCell<Vec<Box<dyn FnOnce()>>>>);
 
-#[wasm_bindgen]
+#[wasm_bindgen(skip_typescript)]
 #[allow(dead_code)]
 struct __SinhoComponentHandle(ScopeHandle);
 
-#[wasm_bindgen]
+#[wasm_bindgen(skip_typescript)]
 struct __SinhoComponentProps(Box<dyn Any>);
 
 fn get_component_class<C>() -> JsValue

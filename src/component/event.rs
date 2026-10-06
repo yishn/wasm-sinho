@@ -15,7 +15,14 @@ use web_sys::Node;
 
 #[wasm_bindgen(module = "/src/component/event.js")]
 extern "C" {
-  #[wasm_bindgen(js_name = "RustEvent", reexport = "RustEvent", extends = web_sys::Event)]
+  #[wasm_bindgen(
+    js_name = "RustEvent",
+    reexport = "RustEvent",
+    skip_typescript
+  )]
+  fn __RustEvent();
+
+  #[wasm_bindgen(js_name = "RustEvent", extends = web_sys::Event)]
   #[derive(Debug, Clone, PartialEq, Eq)]
   type _RustEvent;
 
@@ -75,7 +82,7 @@ impl<T> EventOpts<T> {
   }
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(skip_typescript)]
 #[allow(dead_code)]
 struct __SinhoRustEventDetail {
   detail: Rc<dyn Any>,

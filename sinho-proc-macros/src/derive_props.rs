@@ -130,7 +130,7 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
     #[doc(hidden)]
     #[allow(non_snake_case)]
     mod #start_name {
-      #[wasm_bindgen::prelude::wasm_bindgen(start)]
+      #[wasm_bindgen::prelude::wasm_bindgen(start, skip_typescript)]
       #[allow(non_snake_case)]
       fn #start_name() {
         ::sinho::component::export_component::<super::#name>(#export_name);

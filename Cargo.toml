@@ -14,9 +14,10 @@ web-sys = { version = "0.3.104", features = [
   "ShadowRoot",
   "Window",
   "Document",
-  "HtmlHeadElement"
+  "HtmlHeadElement",
 ] }
 indexmap = "2.14.2"
 
 [workspace]
 members = ["./sinho-proc-macros", "./examples/*"]
+default-members = ["./sinho-proc-macros"]
