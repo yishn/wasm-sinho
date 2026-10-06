@@ -1,6 +1,37 @@
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::{Data, DeriveInput, Fields, parse_macro_input};
+use syn::{
+  parse_macro_input, Attribute, Data, DeriveInput, Expr, ExprLit, Fields, Lit,
+  Meta,
+};
+
+fn jsdoc_from_attributes(attributes: &[Attribute]) -> String {
+  let lines = attributes.iter().filter_map(|attribute| {
+    if !attribute.path().is_ident("doc") {
+      return None;
+    }
+
+    let Meta::NameValue(doc) = &attribute.meta else {
+      return None;
+    };
+    let Expr::Lit(ExprLit {
+      lit: Lit::Str(value),
+      ..
+    }) = &doc.value
+    else {
+      return None;
+    };
+
+    Some(value.value().trim().replace("*/", "* /"))
+  });
+
+  let comment = lines.map(|line| format!(" * {line}")).collect::<Vec<_>>();
+  if comment.is_empty() {
+    String::new()
+  } else {
+    format!("/**\n{}\n */", comment.join("\n"))
+  }
+}
 
 pub fn derive_props(tokens: TokenStream) -> TokenStream {
   let input = parse_macro_input!(tokens as DeriveInput);
@@ -109,11 +140,14 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
     .flatten();
 
   let export_name = name.to_string();
+  let jsdoc = jsdoc_from_attributes(&input.attrs);
   let start_name =
     syn::Ident::new(&format!("__sinho_component_export_{name}"), name.span());
+
   let types = format!(
     r#"
       export namespace components {{
+        {jsdoc}
         export class {export_name} extends HTMLElement {{}}
       }}
     "#
@@ -148,4 +182,25 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
     }
   }
   .into()
+}
+
+#[cfg(test)]
+mod tests {
+  use super::jsdoc_from_attributes;
+  use syn::{parse_quote, DeriveInput};
+
+  #[test]
+  fn converts_struct_docs_to_jsdoc() {
+    let input: DeriveInput = parse_quote! {
+      /// A counter component.
+      ///
+      /// Used to display a changing value.
+      struct Counter;
+    };
+
+    assert_eq!(
+      jsdoc_from_attributes(&input.attrs),
+      "/**\n * A counter component.\n * \n * Used to display a changing value.\n */\n"
+    );
+  }
 }

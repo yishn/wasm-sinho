@@ -7,6 +7,7 @@ use uuid::Uuid;
 use wasm_bindgen::{JsCast, UnwrapThrowExt};
 use web_sys::{Event, HtmlInputElement};
 
+/// A todo list item component in a `TodoList`
 #[derive(Props, Debug, Clone, Copy)]
 struct TodoListItem {
   id: Prop<Uuid>,
@@ -70,6 +71,7 @@ impl Component for TodoListItem {
   }
 }
 
+/// A todo list component that contains multiple `TodoListItem`s
 #[derive(Props, Debug, Clone, Copy)]
 struct TodoList {
   list: Prop<Vec<(Uuid, bool, String)>>,
