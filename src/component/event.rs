@@ -201,8 +201,8 @@ impl<T> JsCast for RustEvent<T> {
   }
 
   fn unchecked_from_js_ref(val: &JsValue) -> &Self {
-    // SAFETY: `CustomEvent<E>` is `repr(transparent)` over `web_sys::CustomEvent`;
-    // `PhantomData<E>` is zero-sized, so the reference layouts are identical.
+    // SAFETY: `RustEvent` is `repr(transparent)` over `_RustEvent`;
+    // `PhantomData` is zero-sized, so the reference layouts are identical.
     unsafe {
       &*(<_RustEvent as JsCast>::unchecked_from_js_ref(val) as *const _
         as *const Self)
