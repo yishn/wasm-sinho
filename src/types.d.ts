@@ -4,4 +4,7 @@ export declare class RustEvent<T> extends Event {
   detail: T;
 }
 
-export function defineComponents(prefix: string): void;
+export function defineComponents(
+  prefix: string,
+  ...components: HTMLElement[]
+): void;

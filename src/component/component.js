@@ -90,14 +90,19 @@ export function createComponent(id, f) {
   return new components[id](f);
 }
 
-export function defineComponents(prefix, ...componentList) {
-  if (componentList.length == 0) {
+export function defineComponents(prefix, ...components) {
+  if (components.length == 0) {
     return defineComponents(prefix, ...Object.values(components));
   }
 
-  for (const component of componentList) {
+  for (const component of components) {
     if (component.constructor == HTMLElement.constructor && sym in component) {
-      customElements.define(prefix + component[sym].tagName, component);
+      const tagName = prefix + component[sym].tagName;
+
+      customElements.define(
+        tagName.includes("-") ? tagName : "x-" + tagName,
+        component,
+      );
     } else {
       throw new Error(`Component is not a custom element created by sinho.`);
     }
