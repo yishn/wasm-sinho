@@ -41,7 +41,7 @@ impl Style {
     self
   }
 
-  pub fn dynamiic_css(
+  pub fn dynamic_css(
     mut self,
     css: impl IntoSignalLike<Target = String>,
   ) -> Self {

@@ -14,4 +14,6 @@ pub use scope::{
   IntoSignalLike, SignalLike, Source, flush_batch, use_batch, use_memo,
   use_memo_eq, use_ref, use_ref_from_signal, use_signal,
 };
-pub use template::{Else, ElseIf, For, If, Portal, InlineStyle, Template};
+pub use template::{
+  Else, ElseIf, For, If, InlineStyle, Portal, Style, Template,
+};
