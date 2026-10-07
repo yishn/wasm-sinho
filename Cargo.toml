@@ -20,4 +20,4 @@ indexmap = "2.14.2"
 
 [workspace]
 members = ["./sinho-proc-macros", "./examples/*"]
-default-members = ["./sinho-proc-macros"]
+default-members = [".", "./sinho-proc-macros"]

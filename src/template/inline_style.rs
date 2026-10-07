@@ -22,7 +22,7 @@ macro_rules! impl_style_value {
 }
 
 impl_style_value! {
-  String, JsString, &str,
+  String, JsString, str, &str,
   Number, f32, f64, i8, i16, i32, u8, u16, u32,
 }
 

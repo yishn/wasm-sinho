@@ -1,8 +1,8 @@
 use proc_macro::TokenStream;
 use quote::quote;
 use syn::{
-  parse_macro_input, Attribute, Data, DeriveInput, Expr, ExprLit, Fields, Lit,
-  Meta,
+  Attribute, Data, DeriveInput, Expr, ExprLit, Fields, Lit, Meta,
+  parse_macro_input,
 };
 
 fn jsdoc_from_attributes(attributes: &[Attribute]) -> String {
@@ -187,7 +187,7 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
 #[cfg(test)]
 mod tests {
   use super::jsdoc_from_attributes;
-  use syn::{parse_quote, DeriveInput};
+  use syn::{DeriveInput, parse_quote};
 
   #[test]
   fn converts_struct_docs_to_jsdoc() {

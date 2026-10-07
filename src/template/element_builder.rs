@@ -1,6 +1,6 @@
 use super::{
-  Classnames, InlineStyle, RendererState, Template, TemplateNode,
-  provide_renderer_state, use_renderer_state,
+  InlineStyle, RendererState, Template, TemplateNode, provide_renderer_state,
+  use_renderer_state,
 };
 use crate::{
   Component, Source, component,
@@ -10,7 +10,7 @@ use crate::{
   },
 };
 use js_sys::{Boolean, Function, JsString, Number, Object};
-use std::rc::Rc;
+use std::{borrow::Borrow, rc::Rc};
 use wasm_bindgen::{
   JsCast, JsValue, UnwrapThrowExt,
   convert::FromWasmAbi,
@@ -35,6 +35,12 @@ extern "C" {
 
 pub trait ToJsValue {
   fn to_js(&self) -> JsValue;
+}
+
+impl ToJsValue for str {
+  fn to_js(&self) -> JsValue {
+    self.into()
+  }
 }
 
 impl ToJsValue for &str {
@@ -159,8 +165,11 @@ impl ElementBuilder {
     self
   }
 
-  pub fn class(self, value: Classnames) -> Self {
-    self.set("class", value)
+  pub fn class<T>(self, value: impl IntoSignalLike<Target = T>) -> Self
+  where
+    T: Borrow<str> + 'static,
+  {
+    self.set("class", value.into_signal_like().map(|s| s.borrow()))
   }
 
   pub fn style(mut self, value: InlineStyle) -> Self {
@@ -174,7 +183,7 @@ impl ElementBuilder {
     value: impl IntoSignalLike<Target = T>,
   ) -> Self
   where
-    T: ToJsValue + 'static,
+    T: ToJsValue + ?Sized + 'static,
   {
     let prop = prop.into();
     let value = Rc::new(value.into_signal_like());
