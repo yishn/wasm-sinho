@@ -35,9 +35,9 @@ impl Style {
     self
   }
 
-  pub fn static_css(mut self, css: &str) -> Self {
+  pub fn static_css(mut self, css: String) -> Self {
     self.dynamic = false;
-    self.css = Rc::new(Source::new(css.to_string()));
+    self.css = Rc::new(Source::new(css));
     self
   }
 
