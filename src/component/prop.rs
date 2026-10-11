@@ -61,7 +61,7 @@ where
   T: AttributeType,
 {
   fn attr_transform() -> Function<fn(JsString) -> Self> {
-    T::attr_transform().dyn_into().expect_throw("type mismatch")
+    T::attr_transform().unchecked_into()
   }
 }
 
@@ -80,7 +80,7 @@ where
     Self {
       name: None,
       unobserved: false,
-      transform: f.dyn_into().unwrap_throw(),
+      transform: f.unchecked_into(),
       phantom: PhantomData,
     }
   }
@@ -322,6 +322,116 @@ where
 }
 
 impl<T, J> Copy for Prop<T, J> {}
+
+/// An optional prop whose value is made available to descendant components as context.
+pub struct ContextProp<T, J = ()>(pub(super) Prop<Option<T>, J>);
+
+impl<T> ContextProp<T>
+where
+  T: Default + 'static,
+{
+  pub fn new() -> Self {
+    Self(Prop::new(None))
+  }
+
+  pub fn default_js_conversion(
+    self,
+  ) -> ContextProp<T, <Option<T> as JsConversion>::JsType>
+  where
+    Option<T>: JsConversion,
+  {
+    ContextProp(self.0.default_js_conversion())
+  }
+
+  pub fn js_conversion<J>(
+    self,
+    from_js: impl Fn(J) -> Result<Option<T>, J> + 'static,
+    to_js: impl Fn(&Option<T>) -> J + 'static,
+  ) -> ContextProp<T, J>
+  where
+    J: JsGeneric,
+  {
+    ContextProp(self.0.js_conversion(from_js, to_js))
+  }
+
+  pub fn set(&self, value: impl IntoSignalLike<Target = Option<T>> + 'static) {
+    self.0.set(value);
+  }
+
+  pub fn set_default(&self) {
+    self.0.set_default();
+  }
+}
+
+impl<T, J> ContextProp<T, J> {
+  pub fn js_name(self, name: impl Into<JsString>) -> Self {
+    Self(self.0.js_name(name))
+  }
+
+  pub fn finish(self) -> ContextProp<T> {
+    ContextProp(self.0.finish())
+  }
+}
+
+impl<T, J> ContextProp<T, J>
+where
+  T: 'static,
+  J: JsGeneric,
+{
+  pub fn default_attribute(self) -> Self
+  where
+    J: AttributeType,
+  {
+    Self(self.0.default_attribute())
+  }
+
+  pub fn attribute(self, attr: PropAttribute<Option<T>, J>) -> Self {
+    Self(self.0.attribute(attr))
+  }
+}
+
+impl<T> SignalLike for ContextProp<T>
+where
+  T: 'static,
+{
+  type Target = <Prop<Option<T>> as SignalLike>::Target;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    self.0.get()
+  }
+}
+
+impl<T> From<ContextProp<T>> for JsValue
+where
+  T: 'static,
+{
+  fn from(prop: ContextProp<T>) -> Self {
+    prop.0.into()
+  }
+}
+
+impl<T, J> Debug for ContextProp<T, J> {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_tuple("ContextProp").field(&self.0).finish()
+  }
+}
+
+impl<T, J> Clone for ContextProp<T, J> {
+  fn clone(&self) -> Self {
+    Self(self.0.clone())
+  }
+}
+
+impl<T, J> Copy for ContextProp<T, J> {}
+
+impl<T> Default for ContextProp<T>
+where
+  T: Default + 'static,
+{
+  fn default() -> Self {
+    Self::new()
+  }
+}
 
 pub trait Props: Default + Copy + 'static {
   fn struct_name() -> &'static str;

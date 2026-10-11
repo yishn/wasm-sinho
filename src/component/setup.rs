@@ -1,4 +1,4 @@
-use super::{EventProp, Prop};
+use super::{ContextProp, EventProp, Prop};
 use crate::{
   Source,
   scope::{Scope, SignalLike, use_effect_once},
@@ -107,6 +107,24 @@ where
       get.into_js_value().unchecked_ref(),
       set.into_js_value().unchecked_ref(),
     );
+  }
+
+  fn to_js(&self) -> JsValue {
+    (*self).into()
+  }
+}
+
+impl<T> Setup for ContextProp<T>
+where
+  T: 'static,
+{
+  fn set_default_name(&self, rust_name: &JsString) {
+    self.0.set_default_name(rust_name);
+  }
+
+  fn setup(&self, html_element: &HtmlElement) {
+    super::context::provide_context(html_element, self.0);
+    self.0.setup(html_element);
   }
 
   fn to_js(&self) -> JsValue {

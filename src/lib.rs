@@ -7,8 +7,8 @@ pub mod scope;
 pub mod template;
 
 pub use component::{
-  Component, EventOpts, EventProp, Prop, PropAttribute, Props, RustEvent,
-  use_context, use_effect, use_effect_once, use_effect_with_deps,
+  Component, ContextProp, EventOpts, EventProp, Prop, PropAttribute, Props,
+  RustEvent, use_context, use_effect, use_effect_once, use_effect_with_deps,
 };
 pub use scope::{
   IntoSignalLike, SignalLike, Source, flush_batch, use_batch, use_memo,
