@@ -86,9 +86,10 @@ impl<T> EventOpts<T> {
 #[allow(dead_code)]
 struct __SinhoRustEventDetail {
   detail: Rc<dyn Any>,
-  from_js:
+  from_js: Option<
     RefSignal<Option<Box<dyn Fn(JsValue) -> Result<Rc<dyn Any>, JsValue>>>>,
-  to_js: RefSignal<Option<Box<dyn Fn(&dyn Any) -> JsValue>>>,
+  >,
+  to_js: Option<RefSignal<Option<Box<dyn Fn(&dyn Any) -> JsValue>>>>,
 }
 
 #[wasm_bindgen]
@@ -96,10 +97,10 @@ struct __SinhoRustEventDetail {
 impl __SinhoRustEventDetail {
   fn new<T>(
     detail: T,
-    from_js: RefSignal<
-      Option<Box<dyn Fn(JsValue) -> Result<Rc<dyn Any>, JsValue>>>,
+    from_js: Option<
+      RefSignal<Option<Box<dyn Fn(JsValue) -> Result<Rc<dyn Any>, JsValue>>>>,
     >,
-    to_js: RefSignal<Option<Box<dyn Fn(&dyn Any) -> JsValue>>>,
+    to_js: Option<RefSignal<Option<Box<dyn Fn(&dyn Any) -> JsValue>>>>,
   ) -> Self
   where
     T: 'static,
@@ -117,7 +118,9 @@ impl __SinhoRustEventDetail {
 
   #[wasm_bindgen(js_name = "getDetail")]
   pub fn detail_js(&self) -> Result<JsValue, JsError> {
-    if let Some(to_js) = &*self.to_js.get() {
+    if let Some(to_js) = self.to_js.as_ref()
+      && let Some(to_js) = &*to_js.get()
+    {
       Ok(to_js(&*self.detail))
     } else {
       Err(JsError::new("cannot get detail"))
@@ -126,7 +129,9 @@ impl __SinhoRustEventDetail {
 
   #[wasm_bindgen(js_name = "setDetail")]
   pub fn set_detail_js(&mut self, detail: JsValue) -> Result<(), JsError> {
-    if let Some(from_js) = &*self.from_js.get() {
+    if let Some(from_js) = self.from_js.as_ref()
+      && let Some(from_js) = &*from_js.get()
+    {
       self.detail =
         from_js(detail).map_err(|_| JsError::new("cannot set detail"))?;
       Ok(())
@@ -146,6 +151,28 @@ impl<T> RustEvent<T>
 where
   T: 'static,
 {
+  pub(super) fn new(
+    name: JsString,
+    opts: EventOpts<T>,
+    from_js: Option<
+      RefSignal<Option<Box<dyn Fn(JsValue) -> Result<Rc<dyn Any>, JsValue>>>>,
+    >,
+    to_js: Option<RefSignal<Option<Box<dyn Fn(&dyn Any) -> JsValue>>>>,
+  ) -> Self {
+    let js = _RustEvent::new(
+      name,
+      __SinhoRustEventDetail::new(opts.detail, from_js, to_js),
+      opts.bubbles,
+      opts.cancelable,
+      opts.composed,
+    );
+
+    Self {
+      js,
+      phantom: PhantomData,
+    }
+  }
+
   pub fn detail(&self) -> Rc<T> {
     let mut detail = None;
 
@@ -307,19 +334,11 @@ where
 
     if let Some(html_element) = renderer_state.get().component_element.as_ref()
     {
-      let EventOpts {
-        detail,
-        bubbles,
-        cancelable,
-        composed,
-      } = opts;
-
-      let evt = _RustEvent::new(
+      let evt = RustEvent::new(
         self.js_name.get().clone().unwrap_or_default(),
-        __SinhoRustEventDetail::new(detail, self.from_js, self.to_js),
-        bubbles,
-        cancelable,
-        composed,
+        opts,
+        Some(self.from_js),
+        Some(self.to_js),
       );
 
       dispatch_event(html_element, &evt)
