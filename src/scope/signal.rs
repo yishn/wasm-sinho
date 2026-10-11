@@ -82,6 +82,15 @@ pub trait SignalLike {
     result
   }
 
+  fn map<F, T>(self, f: F) -> SignalMap<Self, F>
+  where
+    Self: Sized,
+    F: Fn(&Self::Target) -> T,
+    T: 'static,
+  {
+    SignalMap { source: self, f }
+  }
+
   /// A [`SignalLike`] that returns a reference derived from a [`SignalLike`] source
   fn map_ref<F, T>(self, f: F) -> SignalMapRef<Self, F>
   where
@@ -90,6 +99,16 @@ pub trait SignalLike {
     T: ?Sized,
   {
     SignalMapRef { source: self, f }
+  }
+
+  fn and_then<F, R, T>(self, f: F) -> SignalAndThen<Self, F>
+  where
+    Self: Sized,
+    F: Fn(&Self::Target) -> R,
+    R: SignalLike<Target = T>,
+    T: ?Sized,
+  {
+    SignalAndThen { source: self, f }
   }
 }
 
@@ -196,6 +215,27 @@ where
   }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct SignalMap<S, F> {
+  source: S,
+  f: F,
+}
+
+impl<S, T, F, U> SignalLike for SignalMap<S, F>
+where
+  S: SignalLike<Target = T>,
+  T: ?Sized + 'static,
+  F: Fn(&T) -> U + 'static,
+  U: 'static,
+{
+  type Target = U;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    let result = (self.f)(&self.source.get());
+    Source::new(result).get()
+  }
+}
+
 /// A [`SignalLike`] source mapped through a reference-preserving function.
 #[derive(Debug, Clone, Copy)]
 pub struct SignalMapRef<S, F> {
@@ -222,6 +262,28 @@ where
         gen_ref.map(|r| Ref::map(r, |inner| (&self.f)(&inner))),
       ),
     }
+  }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SignalAndThen<S, F> {
+  source: S,
+  f: F,
+}
+
+impl<S, T, F, R, U> SignalLike for SignalAndThen<S, F>
+where
+  S: SignalLike<Target = T>,
+  T: ?Sized + 'static,
+  F: Fn(&T) -> R,
+  R: SignalLike<Target = U>,
+  U: ?Sized + 'static,
+{
+  type Target = U;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    let result = (self.f)(&self.source.get());
+    result.get()
   }
 }
 
