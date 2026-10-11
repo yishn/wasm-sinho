@@ -178,7 +178,7 @@ mod tests {
 
     use_subscope(move || {
       let mutation_result =
-        use_arr_mutation(array.map(Vec::as_slice), |entry, _| {
+        use_arr_mutation(array.map_ref(Vec::as_slice), |entry, _| {
           entry.name.clone()
         });
 
@@ -241,7 +241,7 @@ mod tests {
 
     use_subscope(move || {
       let mutation_result =
-        use_arr_mutation(array.map(Vec::as_slice), |entry, _| *entry);
+        use_arr_mutation(array.map_ref(Vec::as_slice), |entry, _| *entry);
 
       use_effect(move || {
         let mutation_count = mutation_result.get().0.len();

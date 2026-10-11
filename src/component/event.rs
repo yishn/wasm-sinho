@@ -6,12 +6,12 @@ use crate::{
   use_ref,
 };
 use js_sys::{Function, JsGeneric, JsString};
-use std::{any::Any, fmt::Debug, marker::PhantomData, rc::Rc};
+use std::{any::Any, fmt::Debug, marker::PhantomData, ops::Deref, rc::Rc};
 use wasm_bindgen::{
   JsCast, JsError, JsValue, UnwrapThrowExt,
   prelude::{Closure, wasm_bindgen},
 };
-use web_sys::Node;
+use web_sys::{Event, Node};
 
 #[wasm_bindgen(module = "/src/component/event.js")]
 extern "C" {
@@ -174,6 +174,14 @@ impl<T> Clone for RustEvent<T> {
       js: self.js.clone(),
       phantom: self.phantom.clone(),
     }
+  }
+}
+
+impl<T> Deref for RustEvent<T> {
+  type Target = Event;
+
+  fn deref(&self) -> &Self::Target {
+    &self.js
   }
 }
 

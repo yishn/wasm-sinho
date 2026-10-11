@@ -169,7 +169,7 @@ impl ElementBuilder {
   where
     T: Borrow<str> + 'static,
   {
-    self.set("class", value.into_signal_like().map(|s| s.borrow()))
+    self.set("class", value.into_signal_like().map_ref(|s| s.borrow()))
   }
 
   pub fn style(mut self, value: InlineStyle) -> Self {

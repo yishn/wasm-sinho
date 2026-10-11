@@ -36,8 +36,7 @@ where
   where
     A: Borrow<[T]> + 'static + ?Sized,
   {
-    let arr = arr.into_signal_like();
-    let arr = arr.map(|arr| arr.borrow());
+    let arr = arr.into_signal_like().map_ref(|arr| arr.borrow());
 
     Self {
       arr: Rc::new(arr),
@@ -112,7 +111,7 @@ where
       .arr
       .peek()
       .clone()
-      .map(move |arr| &arr[*index.peek()])
+      .map_ref(move |arr| &arr[*index.peek()])
       .peek()
   }
 }

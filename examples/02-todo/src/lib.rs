@@ -96,7 +96,7 @@ impl Component for TodoList {
           TodoListItem::default()
             .id(move || item.get().0)
             .completed(move || item.get().1)
-            .text(item.map(|item| &item.2))
+            .text(item.map_ref(|item| &item.2))
             .on_completed_change(move |evt| {
               let id = item.get().0;
               let completed = *evt.detail();

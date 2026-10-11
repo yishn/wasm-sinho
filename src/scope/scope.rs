@@ -333,7 +333,7 @@ pub fn use_subscope<T>(f: impl FnOnce() -> T) -> (T, ScopeHandle) {
 
 /// Makes a value of type `T` available to [`use_context`] in all descendant scopes.
 pub fn provide_context<T, U>(
-  value: impl IntoSignalLike<Target = T> + 'static,
+  value: impl IntoSignalLike<Target = T>,
   f: impl FnOnce() -> U,
 ) -> U
 where

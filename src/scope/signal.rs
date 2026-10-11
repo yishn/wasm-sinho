@@ -83,13 +83,13 @@ pub trait SignalLike {
   }
 
   /// A [`SignalLike`] that returns a reference derived from a [`SignalLike`] source
-  fn map<F, T>(self, f: F) -> SignalMap<Self, F>
+  fn map_ref<F, T>(self, f: F) -> SignalMapRef<Self, F>
   where
     Self: Sized,
     F: Fn(&Self::Target) -> &T,
     T: ?Sized,
   {
-    SignalMap { source: self, f }
+    SignalMapRef { source: self, f }
   }
 }
 
@@ -198,12 +198,12 @@ where
 
 /// A [`SignalLike`] source mapped through a reference-preserving function.
 #[derive(Debug, Clone, Copy)]
-pub struct SignalMap<S, F> {
+pub struct SignalMapRef<S, F> {
   source: S,
   f: F,
 }
 
-impl<S, T, F, U> SignalLike for SignalMap<S, F>
+impl<S, T, F, U> SignalLike for SignalMapRef<S, F>
 where
   S: SignalLike<Target = T>,
   T: ?Sized + 'static,
@@ -580,7 +580,7 @@ where
 }
 
 pub fn use_ref_from_signal<T>(
-  signal: impl IntoSignalLike<Target = T> + 'static,
+  signal: impl IntoSignalLike<Target = T>,
 ) -> RefSignal<T>
 where
   T: 'static,
@@ -631,5 +631,5 @@ pub fn use_memo<T>(
 where
   T: 'static,
 {
-  use_memo_eq(move || NotEq(f())).map(|x| &x.0)
+  use_memo_eq(move || NotEq(f())).map_ref(|x| &x.0)
 }
