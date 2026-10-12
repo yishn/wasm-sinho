@@ -5,8 +5,8 @@ use super::{
 use crate::{
   IntoSignalLike, SignalLike,
   scope::{
-    ScopeHandle, Signal, SignalRef, use_effect, use_effect_with_deps,
-    use_signal, use_subscope,
+    GenericSignalLike, ScopeHandle, Signal, SignalRef, use_effect,
+    use_effect_with_deps, use_signal, use_subscope,
   },
 };
 use std::{
@@ -22,7 +22,7 @@ extern "C" {
 }
 
 pub struct For<T, K> {
-  arr: Rc<dyn SignalLike<Target = [T]>>,
+  arr: GenericSignalLike<[T]>,
   key_f: Rc<dyn Fn(&T, usize) -> K>,
   children: Rc<dyn Fn(ItemSignal<T>, Signal<usize>) -> Box<dyn Template>>,
 }
@@ -42,7 +42,7 @@ where
     let arr = arr.into_signal_like().map_ref(|arr| arr.borrow());
 
     Self {
-      arr: Rc::new(arr),
+      arr: GenericSignalLike::from(arr),
       key_f: Rc::new(key_f),
       children: Rc::new(|_, _| Box::new(())),
     }
@@ -84,7 +84,7 @@ impl<T, K> Clone for For<T, K> {
 
 pub struct ItemSignal<T> {
   trigger: Signal<()>,
-  arr: Signal<Rc<dyn SignalLike<Target = [T]>>>,
+  arr: Signal<GenericSignalLike<[T]>>,
   index: Signal<usize>,
 }
 

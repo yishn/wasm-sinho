@@ -1,7 +1,7 @@
 use super::{Template, TemplateNode, use_renderer_state};
 use crate::{
   IntoSignalLike, SignalLike,
-  scope::{use_effect_with_deps, use_memo_eq, use_subscope},
+  scope::{GenericSignalLike, use_effect_with_deps, use_memo_eq, use_subscope},
 };
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{UnwrapThrowExt, prelude::wasm_bindgen};
@@ -15,14 +15,14 @@ extern "C" {
 
 #[derive(Clone)]
 pub struct If {
-  condition: Rc<dyn SignalLike<Target = bool>>,
+  condition: GenericSignalLike<bool>,
   children: Rc<dyn Template>,
 }
 
 impl If {
   pub fn new(condition: impl IntoSignalLike<Target = bool> + 'static) -> Self {
     Self {
-      condition: Rc::new(condition.into_signal_like()),
+      condition: condition.into_generic_signal_like(),
       children: Rc::new(()),
     }
   }
@@ -48,14 +48,14 @@ impl Template for If {
 
 #[derive(Clone)]
 pub struct ElseIf {
-  condition: Rc<dyn SignalLike<Target = bool>>,
+  condition: GenericSignalLike<bool>,
   children: Rc<dyn Template>,
 }
 
 impl ElseIf {
   pub fn new(condition: impl IntoSignalLike<Target = bool> + 'static) -> Self {
     Self {
-      condition: Rc::new(condition.into_signal_like()),
+      condition: condition.into_generic_signal_like(),
       children: Rc::new(()),
     }
   }
@@ -76,8 +76,7 @@ impl Template for ElseIf {
       let condition = self.condition.clone();
 
       move || {
-        prev_conditions.iter().all(|condition| !condition())
-          && *(&*condition).get()
+        prev_conditions.iter().all(|condition| !condition()) && *condition.get()
       }
     });
 
@@ -87,7 +86,7 @@ impl Template for ElseIf {
       .borrow_mut()
       .push(Rc::new({
         let condition = self.condition.clone();
-        move || *(&*condition).get()
+        move || *condition.get()
       }));
 
     let anchor = create_anchor();
@@ -157,7 +156,7 @@ impl Else {
 impl Template for Else {
   fn build(&self) -> TemplateNode {
     ElseIf {
-      condition: Rc::new(|| true),
+      condition: GenericSignalLike::source(true),
       children: self.children.clone(),
     }
     .build()

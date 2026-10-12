@@ -330,7 +330,7 @@ pub fn provide_context<T, U>(
 where
   T: 'static,
 {
-  let signal = use_ref_from_signal(value);
+  let signal = use_ref_from_signal(value.into_signal_like());
 
   let (result, handle) = use_subscope(|| {
     Scope::with_current_scope_mut(|scope| {

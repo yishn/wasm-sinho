@@ -1,6 +1,6 @@
 use crate::{
   IntoSignalLike, SignalLike,
-  scope::{Signal, use_effect_with_deps},
+  scope::{GenericSignalLike, Signal, use_effect_with_deps},
   use_signal,
 };
 use indexmap::IndexMap;
@@ -59,7 +59,7 @@ pub(super) enum ArrMutation<K> {
 }
 
 pub(super) fn use_arr_mutation<T, K>(
-  arr: impl IntoSignalLike<Target = [T]>,
+  arr: GenericSignalLike<[T]>,
   key_f: impl Fn(&T, usize) -> K + 'static,
 ) -> Signal<(Vec<ArrMutation<K>>, IndexMap<Rc<K>, usize>)>
 where
@@ -67,7 +67,6 @@ where
   K: Eq + Hash + 'static,
 {
   let (result, result_setter) = use_signal((vec![], IndexMap::new()));
-  let arr = Rc::new(arr.into_signal_like()) as Rc<dyn SignalLike<Target = [T]>>;
 
   use_effect_with_deps(
     {
@@ -177,10 +176,10 @@ mod tests {
     let (mutations_log, mutations_log_setter) = use_signal(vec![]);
 
     use_subscope(move || {
-      let mutation_result =
-        use_arr_mutation(array.map_ref(Vec::as_slice), |entry, _| {
-          entry.name.clone()
-        });
+      let mutation_result = use_arr_mutation(
+        array.map_ref(Vec::as_slice).into_generic_signal_like(),
+        |entry, _| entry.name.clone(),
+      );
 
       use_effect(move || {
         mutations_log_setter.update_mut(move |log| {
@@ -240,8 +239,10 @@ mod tests {
     let (total_mutations, total_mutations_setter) = use_signal(0usize);
 
     use_subscope(move || {
-      let mutation_result =
-        use_arr_mutation(array.map_ref(Vec::as_slice), |entry, _| *entry);
+      let mutation_result = use_arr_mutation(
+        array.map_ref(Vec::as_slice).into_generic_signal_like(),
+        |entry, _| *entry,
+      );
 
       use_effect(move || {
         let mutation_count = mutation_result.get().0.len();

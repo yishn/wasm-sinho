@@ -1,7 +1,9 @@
 use super::{Portal, Template, TemplateNode, use_renderer_state};
-use crate::{IntoSignalLike, SignalLike, Source, h, scope::use_effect_once};
+use crate::{
+  IntoSignalLike, SignalLike, h,
+  scope::{GenericSignalLike, use_effect_once},
+};
 use js_sys::{Function, JsString};
-use std::rc::Rc;
 use wasm_bindgen::{JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
 use web_sys::window;
 
@@ -18,7 +20,7 @@ extern "C" {
 pub struct Style {
   light: bool,
   dynamic: bool,
-  css: Rc<dyn SignalLike<Target = String>>,
+  css: GenericSignalLike<String>,
 }
 
 impl Style {
@@ -26,7 +28,7 @@ impl Style {
     Self {
       light: false,
       dynamic: true,
-      css: Rc::new(Source::new("".into())),
+      css: GenericSignalLike::source("".into()),
     }
   }
 
@@ -37,7 +39,7 @@ impl Style {
 
   pub fn static_css(mut self, css: String) -> Self {
     self.dynamic = false;
-    self.css = Rc::new(Source::new(css));
+    self.css = GenericSignalLike::source(css);
     self
   }
 
@@ -46,7 +48,7 @@ impl Style {
     css: impl IntoSignalLike<Target = String>,
   ) -> Self {
     self.dynamic = true;
-    self.css = Rc::new(css.into_signal_like());
+    self.css = css.into_generic_signal_like();
     self
   }
 }

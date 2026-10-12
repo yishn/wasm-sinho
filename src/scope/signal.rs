@@ -2,7 +2,7 @@ use super::{Effect, GLOBAL_STATE, Scope, use_batch, use_priority_effect};
 use generational_box::{GenerationalBox, GenerationalRef};
 use js_sys::JsString;
 use std::{
-  any::Any,
+  any::{Any, TypeId},
   cell::Ref,
   fmt::{Debug, Display},
   marker::PhantomData,
@@ -133,33 +133,58 @@ where
   }
 }
 
-impl<T> SignalLike for Box<dyn SignalLike<Target = T>>
+pub struct GenericSignalLike<T>(Rc<dyn SignalLike<Target = T>>)
+where
+  T: ?Sized;
+
+impl<T> GenericSignalLike<T>
 where
   T: ?Sized + 'static,
 {
-  type Target = T;
+  pub fn source(value: T) -> Self
+  where
+    T: Sized,
+  {
+    Self::from(Source::new(value))
+  }
 
-  fn get(&self) -> SignalRef<Self::Target> {
-    self.deref().get()
+  pub fn from(value: impl SignalLike<Target = T> + 'static) -> Self {
+    Self(Rc::new(value))
   }
 }
 
-impl<T> SignalLike for Rc<dyn SignalLike<Target = T>>
+impl<T> Clone for GenericSignalLike<T>
+where
+  T: ?Sized,
+{
+  fn clone(&self) -> Self {
+    Self(self.0.clone())
+  }
+}
+
+impl<T> SignalLike for GenericSignalLike<T>
 where
   T: ?Sized + 'static,
 {
   type Target = T;
 
   fn get(&self) -> SignalRef<Self::Target> {
-    self.deref().get()
+    self.0.get()
   }
 }
 
 pub trait IntoSignalLike {
-  type Target: ?Sized;
+  type Target: ?Sized + 'static;
 
   fn into_signal_like(self)
   -> impl SignalLike<Target = Self::Target> + 'static;
+
+  fn into_generic_signal_like(self) -> GenericSignalLike<Self::Target>
+  where
+    Self: Sized,
+  {
+    GenericSignalLike::from(self.into_signal_like())
+  }
 }
 
 impl IntoSignalLike for &str {
@@ -529,8 +554,8 @@ where
 
 /// A signal whose source can be replaced with another [`SignalLike`] value.
 pub struct RefSignal<T>(
-  Signal<Box<dyn SignalLike<Target = T>>>,
-  SignalSetter<Box<dyn SignalLike<Target = T>>>,
+  Signal<GenericSignalLike<T>>,
+  SignalSetter<GenericSignalLike<T>>,
 );
 
 impl<T> RefSignal<T>
@@ -539,17 +564,17 @@ where
 {
   /// Replaces the source immediately and notifies dependent effects.
   pub fn force_set(&self, value: impl IntoSignalLike<Target = T> + 'static) {
-    self.1.force_set(Box::new(value.into_signal_like()));
+    self.1.force_set(value.into_generic_signal_like());
   }
 
   /// Queues replacement of the source and notifies dependent effects.
   pub fn set(&self, value: impl IntoSignalLike<Target = T> + 'static) {
-    self.1.set(Box::new(value.into_signal_like()));
+    self.1.set(value.into_generic_signal_like());
   }
 
   /// Replaces the source without notifying dependent effects.
   pub fn set_silently(&self, value: impl IntoSignalLike<Target = T> + 'static) {
-    self.1.set_silently(Box::new(value.into_signal_like()));
+    self.1.set_silently(value.into_generic_signal_like());
   }
 }
 
@@ -648,14 +673,13 @@ where
 }
 
 pub fn use_ref_from_signal<T>(
-  signal: impl IntoSignalLike<Target = T>,
+  signal: impl SignalLike<Target = T> + 'static,
 ) -> RefSignal<T>
 where
   T: 'static,
 {
-  let signal = signal.into_signal_like();
-  let (signal, signal_setter) =
-    use_signal(Box::new(signal) as Box<dyn SignalLike<Target = T>>);
+  let signal = GenericSignalLike::from(signal);
+  let (signal, signal_setter) = use_signal(signal);
   RefSignal(signal, signal_setter)
 }
 

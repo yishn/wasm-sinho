@@ -1,6 +1,7 @@
 use super::{EventOpts, RustEvent};
 use crate::{
-  IntoSignalLike, SignalLike, Source, template::use_renderer_state, use_memo,
+  IntoSignalLike, SignalLike, Source, scope::GenericSignalLike,
+  template::use_renderer_state, use_memo,
 };
 use js_sys::{Function, JsString};
 use std::{cell::RefCell, rc::Rc, thread::LocalKey};
@@ -57,7 +58,7 @@ macro_rules! create_context {
   };
 }
 
-struct ContextDetails<T>(Box<dyn Fn(Rc<dyn SignalLike<Target = Option<T>>>)>);
+struct ContextDetails<T>(Box<dyn Fn(GenericSignalLike<Option<T>>)>);
 
 type ContextEvent<T> = RustEvent<ContextDetails<T>>;
 
@@ -68,8 +69,7 @@ pub(super) fn provide_context<T>(
 ) where
   T: 'static,
 {
-  let signal =
-    Rc::new(value.into_signal_like()) as Rc<dyn SignalLike<Target = Option<T>>>;
+  let signal = value.into_generic_signal_like();
 
   let listener = Closure::<dyn FnMut(JsValue)>::new(move |evt: JsValue| {
     let evt = evt.dyn_into::<ContextEvent<T>>().unwrap_throw();
@@ -102,16 +102,14 @@ where
     .clone();
 
   let signal = use_memo(move || {
-    let result = Rc::new(RefCell::new(
-      Rc::new(Source::new(None)) as Rc<dyn SignalLike<Target = Option<T>>>
-    ));
+    let result = Rc::new(RefCell::new(GenericSignalLike::source(None)));
 
     let evt = ContextEvent::new(
       &context.with(|context| context.name.clone()),
       EventOpts::new(ContextDetails(Box::new({
         let result = result.clone();
 
-        move |value: Rc<dyn SignalLike<Target = Option<T>>>| {
+        move |value: GenericSignalLike<Option<T>>| {
           *result.borrow_mut() = value;
         }
       })))
@@ -125,7 +123,7 @@ where
 
     if result.borrow().get().is_none() {
       let default_value = context.with(|context| (context.default_value)());
-      *result.borrow_mut() = Rc::new(Source::new(Some(default_value)));
+      *result.borrow_mut() = GenericSignalLike::source(Some(default_value));
     }
 
     result.borrow().clone()
