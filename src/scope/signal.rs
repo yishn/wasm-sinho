@@ -2,7 +2,7 @@ use super::{Effect, GLOBAL_STATE, Scope, use_batch, use_priority_effect};
 use generational_box::{GenerationalBox, GenerationalRef};
 use js_sys::JsString;
 use std::{
-  any::{Any, TypeId},
+  any::Any,
   cell::Ref,
   fmt::{Debug, Display},
   marker::PhantomData,

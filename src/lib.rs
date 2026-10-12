@@ -9,8 +9,8 @@ pub use component::{
   RustEvent, use_context, use_effect, use_effect_once, use_effect_with_deps,
 };
 pub use scope::{
-  IntoSignalLike, SignalLike, Source, flush_batch, use_batch, use_memo,
-  use_memo_eq, use_ref, use_ref_from_signal, use_signal,
+  GenericSignalLike, IntoSignalLike, SignalLike, Source, flush_batch,
+  use_batch, use_memo, use_memo_eq, use_ref, use_ref_from_signal, use_signal,
 };
 pub use template::{
   Else, ElseIf, For, If, InlineStyle, Portal, Style, Template,

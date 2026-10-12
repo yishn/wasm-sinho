@@ -1,6 +1,5 @@
 use crate::{
-  IntoSignalLike, SignalLike,
-  scope::{GenericSignalLike, Signal, use_effect_with_deps},
+  scope::{GenericSignalLike, Signal, SignalLike, use_effect_with_deps},
   use_signal,
 };
 use indexmap::IndexMap;
@@ -149,7 +148,7 @@ where
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::scope::{use_effect, use_subscope};
+  use crate::scope::{IntoSignalLike, use_effect, use_subscope};
   use std::time::Instant;
 
   struct Book {
