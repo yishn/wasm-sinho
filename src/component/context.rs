@@ -58,7 +58,7 @@ where
     ));
 
     let evt = ContextEvent::new(
-      event_name::<T>().into(),
+      &event_name::<T>().into(),
       EventOpts::new(ContextDetails(Box::new({
         let result = result.clone();
 
@@ -73,14 +73,12 @@ where
     );
 
     element.dispatch_event(&evt).unwrap_throw();
-    drop(evt);
 
     if result.borrow().get().is_none() {
-      *result.borrow_mut() = Rc::new(Source::new(Some(T::default())))
-        as Rc<dyn SignalLike<Target = Option<T>>>;
+      *result.borrow_mut() = Rc::new(Source::new(Some(T::default())));
     }
 
-    Rc::into_inner(result).unwrap_throw().into_inner()
+    result.borrow().clone()
   });
 
   signal

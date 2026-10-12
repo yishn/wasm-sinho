@@ -28,7 +28,7 @@ extern "C" {
 
   #[wasm_bindgen(constructor)]
   pub fn new(
-    name: JsString,
+    name: &JsString,
     detail: __SinhoRustEventDetail,
     bubbles: bool,
     cancelable: bool,
@@ -152,7 +152,7 @@ where
   T: 'static,
 {
   pub(super) fn new(
-    name: JsString,
+    name: &JsString,
     opts: EventOpts<T>,
     from_js: Option<
       RefSignal<Option<Box<dyn Fn(JsValue) -> Result<Rc<dyn Any>, JsValue>>>>,
@@ -335,7 +335,7 @@ where
     if let Some(html_element) = renderer_state.get().component_element.as_ref()
     {
       let evt = RustEvent::new(
-        self.js_name.get().clone().unwrap_or_default(),
+        &self.js_name.get().clone().unwrap_or_default(),
         opts,
         Some(self.from_js),
         Some(self.to_js),
