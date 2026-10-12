@@ -1,5 +1,4 @@
 use super::{Effect, GLOBAL_STATE, Scope, use_batch, use_priority_effect};
-use crate::global::Global;
 use generational_box::{GenerationalBox, GenerationalRef};
 use js_sys::JsString;
 use std::{
@@ -69,13 +68,12 @@ pub trait SignalLike {
 
   /// Reads the current value without recording an effect dependency.
   fn peek(&self) -> SignalRef<Self::Target> {
-    let prev_untracked = Global::with_mut(GLOBAL_STATE, |s| {
-      std::mem::replace(&mut s.curr_untracked, true)
-    });
+    let prev_untracked = GLOBAL_STATE
+      .with_borrow_mut(|s| std::mem::replace(&mut s.curr_untracked, true));
 
     let result = self.get();
 
-    Global::with_mut(GLOBAL_STATE, |s| {
+    GLOBAL_STATE.with_borrow_mut(|s| {
       s.curr_untracked = prev_untracked;
     });
 
@@ -336,7 +334,7 @@ where
   type Target = T;
 
   fn get(&self) -> SignalRef<Self::Target> {
-    Global::with(GLOBAL_STATE, |s| {
+    GLOBAL_STATE.with_borrow(|s| {
       if let Some(curr_effect) = s.curr_effect
         && !s.curr_untracked
       {
@@ -394,8 +392,8 @@ where
   where
     F: FnOnce() + 'static,
   {
-    if Global::with(GLOBAL_STATE, |s| s.curr_batch) {
-      Global::with_mut(GLOBAL_STATE, |s| {
+    if GLOBAL_STATE.with_borrow(|s| s.curr_batch) {
+      GLOBAL_STATE.with_borrow_mut(|s| {
         if let Some(f) = f {
           s.curr_batch_updaters.push(Box::new(f));
         }

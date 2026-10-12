@@ -1,7 +1,6 @@
 use super::{
   GLOBAL_STATE, Scope, ScopeId, Signal, SignalLike, Unknown, use_batch,
 };
-use crate::global::Global;
 use generational_box::GenerationalBox;
 use std::fmt::Debug;
 
@@ -116,7 +115,7 @@ impl Effect {
   {
     let untracked = self.fixed_deps;
 
-    let (prev_effect, prev_untracked) = Global::with_mut(GLOBAL_STATE, |s| {
+    let (prev_effect, prev_untracked) = GLOBAL_STATE.with_borrow_mut(|s| {
       (
         std::mem::replace(&mut s.curr_effect, Some(*self)),
         s.curr_untracked,
@@ -142,13 +141,13 @@ impl Effect {
     // Track specified dependencies
 
     if let Some(deps) = deps {
-      Global::with_mut(GLOBAL_STATE, |s| s.curr_untracked = false);
+      GLOBAL_STATE.with_borrow_mut(|s| s.curr_untracked = false);
       deps.track();
     }
 
     // Run effect
 
-    Global::with_mut(GLOBAL_STATE, |s| s.curr_untracked = untracked);
+    GLOBAL_STATE.with_borrow_mut(|s| s.curr_untracked = untracked);
     self.clean();
 
     if let Some(mut f) = self
@@ -165,7 +164,7 @@ impl Effect {
 
     // Restore scope state
 
-    Global::with_mut(GLOBAL_STATE, |s| {
+    GLOBAL_STATE.with_borrow_mut(|s| {
       s.curr_effect = prev_effect;
       s.curr_untracked = prev_untracked;
     });
