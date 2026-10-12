@@ -2,20 +2,68 @@ use super::{EventOpts, RustEvent};
 use crate::{
   IntoSignalLike, SignalLike, Source, template::use_renderer_state, use_memo,
 };
-use std::{any::type_name, cell::RefCell, rc::Rc};
-use wasm_bindgen::{JsCast, JsValue, UnwrapThrowExt, prelude::Closure};
-use web_sys::HtmlElement;
+use js_sys::{Function, JsString};
+use std::{cell::RefCell, rc::Rc, thread::LocalKey};
+use wasm_bindgen::{
+  JsCast, JsValue, UnwrapThrowExt,
+  prelude::{Closure, wasm_bindgen},
+};
+use web_sys::{HtmlElement, Node};
+
+#[wasm_bindgen(module = "/src/component/component.js")]
+extern "C" {
+  #[wasm_bindgen(js_name = "randomUUID")]
+  fn random_uuid() -> JsString;
+}
+
+#[wasm_bindgen(module = "/src/template/element_builder.js")]
+extern "C" {
+  #[wasm_bindgen(js_name = addEventListener)]
+  fn add_event_listener(node: &Node, name: &JsString, listener: &Function);
+}
+
+pub struct Context<T> {
+  name: JsString,
+  default_value: Box<dyn Fn() -> T>,
+}
+
+impl<T> Context<T>
+where
+  T: 'static,
+{
+  pub fn new(default_value: impl Fn() -> T + 'static) -> Self {
+    Self {
+      name: random_uuid(),
+      default_value: Box::new(default_value),
+    }
+  }
+}
+
+#[macro_export]
+macro_rules! create_context {
+  {
+    $(
+      $( #[$meta:meta] )*
+      $vis:vis static $name:ident: $T:ty = $expr:expr;
+    )*
+  } => {
+    thread_local! {
+      $(
+        $( #[$meta] )*
+        $vis static $name: $crate::component::Context<$T>
+          = $crate::component::Context::new(|| $expr);
+      )*
+    }
+  };
+}
 
 struct ContextDetails<T>(Box<dyn Fn(Rc<dyn SignalLike<Target = Option<T>>>)>);
 
 type ContextEvent<T> = RustEvent<ContextDetails<T>>;
 
-fn event_name<T>() -> String {
-  "sinho-context-".to_owned() + type_name::<T>()
-}
-
 pub(super) fn provide_context<T>(
   element: &HtmlElement,
+  context: &'static LocalKey<Context<T>>,
   value: impl IntoSignalLike<Target = Option<T>>,
 ) where
   T: 'static,
@@ -32,17 +80,18 @@ pub(super) fn provide_context<T>(
     }
   });
 
-  element
-    .add_event_listener_with_callback(
-      &event_name::<T>(),
-      &listener.into_js_value().unchecked_into(),
-    )
-    .unwrap_throw();
+  add_event_listener(
+    &element,
+    &context.with(|context| context.name.clone()),
+    &listener.into_js_value().unchecked_into(),
+  );
 }
 
-pub fn use_context<T>() -> impl SignalLike<Target = T> + Copy + 'static
+pub fn use_context<T>(
+  context: &'static LocalKey<Context<T>>,
+) -> impl SignalLike<Target = T> + Copy + 'static
 where
-  T: Default + 'static,
+  T: 'static,
 {
   let renderer = use_renderer_state();
   let element = renderer
@@ -58,7 +107,7 @@ where
     ));
 
     let evt = ContextEvent::new(
-      &event_name::<T>().into(),
+      &context.with(|context| context.name.clone()),
       EventOpts::new(ContextDetails(Box::new({
         let result = result.clone();
 
@@ -75,13 +124,12 @@ where
     element.dispatch_event(&evt).unwrap_throw();
 
     if result.borrow().get().is_none() {
-      *result.borrow_mut() = Rc::new(Source::new(Some(T::default())));
+      let default_value = context.with(|context| (context.default_value)());
+      *result.borrow_mut() = Rc::new(Source::new(Some(default_value)));
     }
 
     result.borrow().clone()
   });
 
-  signal
-    .and_then(|x| x.clone())
-    .map_ref(|x| x.as_ref().unwrap_throw())
+  signal.flatten().map_ref(|x| x.as_ref().unwrap_throw())
 }
