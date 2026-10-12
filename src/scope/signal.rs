@@ -95,7 +95,7 @@ pub trait SignalLike {
   fn map_ref<F, T>(self, f: F) -> SignalMapRef<Self, F>
   where
     Self: Sized,
-    F: Fn(&Self::Target) -> &T,
+    F: Fn(&Self::Target) -> &T + Copy,
     T: ?Sized,
   {
     SignalMapRef { source: self, f }
@@ -109,6 +109,14 @@ pub trait SignalLike {
     T: ?Sized,
   {
     SignalAndThen { source: self, f }
+  }
+
+  fn flatten(self) -> SignalAndThen<Self, fn(&Self::Target) -> Self::Target>
+  where
+    Self: Sized,
+    Self::Target: SignalLike + Clone,
+  {
+    self.and_then(|x| x.clone())
   }
 }
 
