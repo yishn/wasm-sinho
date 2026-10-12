@@ -1,4 +1,7 @@
-use super::{ArrMutation, Template, TemplateNode, use_arr_mutation};
+use super::{
+  Template, TemplateNode,
+  arr_mutation::{ArrMutation, use_arr_mutation},
+};
 use crate::{
   IntoSignalLike, SignalLike,
   scope::{

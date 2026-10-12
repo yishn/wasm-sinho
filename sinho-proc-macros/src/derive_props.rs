@@ -104,7 +104,7 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
               self,
               f: impl Fn(
                 &::sinho::component::RustEvent<
-                  <#field_type as ::sinho::component::RustEventGeneric>::Generic
+                  <#field_type as ::sinho::component::EventPropGeneric>::Generic
                 >
               ) + 'static
             ) -> Self {

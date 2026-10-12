@@ -9,7 +9,6 @@ mod renderer;
 mod style;
 mod template;
 
-pub use arr_mutation::*;
 pub use classnames::*;
 pub use element_builder::*;
 pub use for_template::*;

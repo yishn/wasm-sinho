@@ -1,6 +1,6 @@
 use crate::scope::{IntoSignalLike, SignalLike, use_effect};
 use js_sys::JsString;
-use std::{cell::RefCell, fmt::Display, ops::Deref, rc::Rc};
+use std::{cell::RefCell, fmt::Display, rc::Rc};
 use wasm_bindgen::prelude::wasm_bindgen;
 use web_sys::Node;
 

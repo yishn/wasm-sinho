@@ -421,10 +421,10 @@ where
 }
 
 #[doc(hidden)]
-pub trait RustEventGeneric {
+pub trait EventPropGeneric {
   type Generic;
 }
 
-impl<T> RustEventGeneric for EventProp<T> {
+impl<T> EventPropGeneric for EventProp<T> {
   type Generic = T;
 }

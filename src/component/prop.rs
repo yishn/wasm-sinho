@@ -10,7 +10,7 @@ use js_sys::{
   Boolean, Function, JsGeneric, JsNullable, JsString, Number, Object,
 };
 use std::{fmt::Debug, marker::PhantomData};
-use wasm_bindgen::{JsCast, JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
+use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
 use web_sys::HtmlElement;
 
 #[wasm_bindgen(module = "/src/component/prop.js")]
