@@ -33,6 +33,7 @@ impl<T> Context<T>
 where
   T: 'static,
 {
+  /// Creates a context with a lazily evaluated default value.
   pub fn new(default_value: impl Fn() -> T + 'static) -> Self {
     Self {
       name: random_uuid(),

@@ -57,6 +57,7 @@ pub struct EventOpts<T> {
 }
 
 impl<T> EventOpts<T> {
+  /// Creates event options with the supplied detail value.
   pub fn new(detail: T) -> Self {
     Self {
       detail,
@@ -66,16 +67,19 @@ impl<T> EventOpts<T> {
     }
   }
 
+  /// Sets whether the event bubbles.
   pub fn bubbles(mut self, value: bool) -> Self {
     self.bubbles = value;
     self
   }
 
+  /// Sets whether the event is cancelable.
   pub fn cancelable(mut self, value: bool) -> Self {
     self.cancelable = value;
     self
   }
 
+  /// Sets whether the event crosses shadow DOM boundaries.
   pub fn composed(mut self, value: bool) -> Self {
     self.composed = value;
     self
@@ -174,6 +178,7 @@ where
     }
   }
 
+  /// Returns the event detail value.
   pub fn detail(&self) -> Rc<T> {
     let mut detail = None;
 
@@ -267,6 +272,7 @@ impl<T> EventProp<T>
 where
   T: 'static,
 {
+  /// Creates an event property.
   pub fn new() -> Self {
     let value = use_ref(None);
 
@@ -279,11 +285,13 @@ where
     }
   }
 
+  /// Sets the JavaScript event name.
   pub fn js_name(self, value: impl Into<JsString>) -> Self {
     self.js_name.set(Source::new(Some(value.into())));
     self
   }
 
+  /// Configures the event detail's default JavaScript conversion.
   pub fn default_js_conversion(self) -> Self
   where
     T: JsConversion,
@@ -301,6 +309,7 @@ where
     self
   }
 
+  /// Configures custom JavaScript conversions for the event detail.
   pub fn js_conversion<J>(
     self,
     from_js: impl Fn(J) -> Result<T, J> + 'static,
@@ -327,10 +336,12 @@ where
     self
   }
 
+  /// Completes event-property configuration.
   pub fn finish(self) -> Self {
     self
   }
 
+  /// Dispatches this event with the supplied options.
   pub fn dispatch(&self, opts: EventOpts<T>) -> bool {
     let renderer_state = use_renderer_state();
 
@@ -349,6 +360,7 @@ where
     }
   }
 
+  /// Sets this event's listener.
   pub fn set(&self, f: impl Fn(&RustEvent<T>) + 'static) {
     let closure = Closure::<dyn Fn(JsValue)>::own(move |x: JsValue| {
       f(x.dyn_ref::<RustEvent<T>>().expect_throw("type mismatch"));
@@ -359,12 +371,14 @@ where
       .force_set(Source::new(Some(closure.into_js_value().unchecked_into())));
   }
 
+  /// Removes this event's listener.
   pub fn unset(&self) {
     self.value.set(Source::new(None));
   }
 
-  pub fn set_event(&self, f: EventProp<T>) {
-    self.value.set(f);
+  /// Uses another event property as this property's listener.
+  pub fn set_event(&self, prop: EventProp<T>) {
+    self.value.set(prop);
   }
 }
 

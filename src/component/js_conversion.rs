@@ -5,8 +5,10 @@ use wasm_bindgen::{JsCast, JsValue};
 pub trait JsConversion: Sized + 'static {
   type JsType: JsCast + JsGeneric;
 
+  /// Converts a JavaScript value into this Rust value.
   fn from_js(value: Self::JsType) -> Result<Self, Self::JsType>;
 
+  /// Converts this Rust value into its JavaScript representation.
   fn to_js(&self) -> Self::JsType;
 }
 

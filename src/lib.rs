@@ -13,7 +13,7 @@ pub mod hooks {
   };
 
   pub use super::scope::{
-    Cleanup, Deps, RefSignal, Signal, SignalAndThen, SignalMap, SignalMapRef,
+    Cleanup, Deps, RefSignal, Signal, SignalFlatMap, SignalMap, SignalMapRef,
     SignalRef, SignalSetter, flush_batch, use_batch, use_memo, use_memo_eq,
     use_ref, use_ref_from_signal, use_signal,
   };

@@ -35,6 +35,7 @@ extern "C" {
 
 /// The JavaScript attribute type used when exporting a property.
 pub trait AttributeType: JsCast + JsGeneric {
+  /// Returns the function that converts attribute text into this type.
   fn attr_transform() -> Function<fn(JsString) -> Self>;
 }
 
@@ -78,6 +79,7 @@ impl<T, J> PropAttribute<T, J>
 where
   J: JsGeneric,
 {
+  /// Creates attribute metadata with the supplied text conversion.
   pub fn new(f: Function<fn(JsString) -> J>) -> Self {
     Self {
       name: None,
@@ -87,11 +89,13 @@ where
     }
   }
 
+  /// Sets the HTML attribute name.
   pub fn name(mut self, name: impl Into<JsString>) -> Self {
     self.name = Some(name.into());
     self
   }
 
+  /// Prevents changes to the attribute from updating the property.
   pub fn unobserved(mut self) -> Self {
     self.unobserved = true;
     self
@@ -136,6 +140,7 @@ impl<T> Prop<T>
 where
   T: 'static,
 {
+  /// Creates a property with its default value.
   pub fn new(default_value: T) -> Self {
     let default_value = use_ref(default_value);
 
@@ -152,6 +157,7 @@ where
     }
   }
 
+  /// Configures the property's default JavaScript conversion.
   pub fn default_js_conversion(self) -> Prop<T, T::JsType>
   where
     T: JsConversion,
@@ -175,6 +181,7 @@ where
     }
   }
 
+  /// Configures custom JavaScript conversions for this property.
   pub fn js_conversion<J>(
     self,
     from_js: impl Fn(J) -> Result<T, J> + 'static,
@@ -204,22 +211,26 @@ where
     }
   }
 
+  /// Replaces this property's reactive value.
   pub fn set(&self, value: impl IntoSignalLike<Target = T> + 'static) {
     let value = value.into_signal_like();
     self.value.force_set(value);
   }
 
+  /// Restores this property's default value.
   pub fn set_default(&self) {
     self.value.force_set(self.default_value);
   }
 }
 
 impl<T, J> Prop<T, J> {
+  /// Sets the JavaScript property name.
   pub fn js_name(self, name: impl Into<JsString>) -> Self {
     self.js_name.set(Some(name.into()));
     self
   }
 
+  /// Completes property configuration.
   pub fn finish(self) -> Prop<T> {
     Prop {
       default_value: self.default_value,
@@ -238,6 +249,7 @@ where
   T: 'static,
   J: JsGeneric,
 {
+  /// Configures the default attribute conversion for this property.
   pub fn default_attribute(self) -> Self
   where
     J: AttributeType,
@@ -247,6 +259,7 @@ where
     self
   }
 
+  /// Configures custom attribute metadata for this property.
   pub fn attribute(self, attr: PropAttribute<T, J>) -> Self {
     self.attr.1.set(Some(attr.type_erased()));
     self
@@ -339,6 +352,7 @@ impl<T> ContextProp<T>
 where
   T: Default + 'static,
 {
+  /// Creates a context-backed property.
   pub fn new(context: &'static LocalKey<Context<T>>) -> Self {
     Self {
       context,
@@ -346,6 +360,7 @@ where
     }
   }
 
+  /// Configures the property's default JavaScript conversion.
   pub fn default_js_conversion(
     self,
   ) -> ContextProp<T, <Option<T> as JsConversion>::JsType>
@@ -358,6 +373,7 @@ where
     }
   }
 
+  /// Configures custom JavaScript conversions for this property.
   pub fn js_conversion<J>(
     self,
     from_js: impl Fn(J) -> Result<Option<T>, J> + 'static,
@@ -372,16 +388,19 @@ where
     }
   }
 
+  /// Replaces this property's reactive value.
   pub fn set(&self, value: impl IntoSignalLike<Target = Option<T>> + 'static) {
     self.prop.set(value);
   }
 
+  /// Restores this property's default value.
   pub fn set_default(&self) {
     self.prop.set_default();
   }
 }
 
 impl<T, J> ContextProp<T, J> {
+  /// Sets the JavaScript property name.
   pub fn js_name(self, name: impl Into<JsString>) -> Self {
     Self {
       context: self.context,
@@ -389,6 +408,7 @@ impl<T, J> ContextProp<T, J> {
     }
   }
 
+  /// Completes property configuration.
   pub fn finish(self) -> ContextProp<T> {
     ContextProp {
       context: self.context,
@@ -402,6 +422,7 @@ where
   T: 'static,
   J: JsGeneric,
 {
+  /// Configures the default attribute conversion for this property.
   pub fn default_attribute(self) -> Self
   where
     J: AttributeType,
@@ -412,6 +433,7 @@ where
     }
   }
 
+  /// Configures custom attribute metadata for this property.
   pub fn attribute(self, attr: PropAttribute<Option<T>, J>) -> Self {
     Self {
       context: self.context,
@@ -459,10 +481,13 @@ impl<T, J> Copy for ContextProp<T, J> {}
 
 /// Describes the properties accepted by a component.
 pub trait Props: Default + Copy + 'static {
+  /// Returns the Rust struct name for this property collection.
   fn struct_name() -> &'static str;
 
+  /// Returns setup entries for every property.
   fn describe(&self) -> Vec<Box<dyn Setup>>;
 
+  /// Configures every property on the component host element.
   fn setup(&self, html_element: &HtmlElement) {
     for entry in self.describe() {
       entry.setup(html_element);

@@ -80,6 +80,7 @@ pub trait SignalLike {
     result
   }
 
+  /// Maps to a [`SignalLike`] by applying a function to the contained value.
   fn map<F, T>(self, f: F) -> SignalMap<Self, F>
   where
     Self: Sized,
@@ -99,22 +100,24 @@ pub trait SignalLike {
     SignalMapRef { source: self, f }
   }
 
-  fn and_then<F, R, T>(self, f: F) -> SignalAndThen<Self, F>
+  /// Chains this source through another signal-like value.
+  fn flat_map<F, R, T>(self, f: F) -> SignalFlatMap<Self, F>
   where
     Self: Sized,
     F: Fn(&Self::Target) -> R,
     R: SignalLike<Target = T>,
     T: ?Sized,
   {
-    SignalAndThen { source: self, f }
+    SignalFlatMap { source: self, f }
   }
 
-  fn flatten(self) -> SignalAndThen<Self, fn(&Self::Target) -> Self::Target>
+  /// Flattens a nested signal-like value.
+  fn flatten(self) -> SignalFlatMap<Self, fn(&Self::Target) -> Self::Target>
   where
     Self: Sized,
     Self::Target: SignalLike + Clone,
   {
-    self.and_then(|x| x.clone())
+    self.flat_map(|x| x.clone())
   }
 }
 
@@ -142,6 +145,7 @@ impl<T> GenericSignalLike<T>
 where
   T: ?Sized + 'static,
 {
+  /// Creates a type-erased signal from a value.
   pub fn source(value: T) -> Self
   where
     T: Sized,
@@ -149,6 +153,7 @@ where
     Self::from(Source::new(value))
   }
 
+  /// Creates a type-erased signal from a signal-like source.
   pub fn from(value: impl SignalLike<Target = T> + 'static) -> Self {
     Self(Rc::new(value))
   }
@@ -178,9 +183,11 @@ where
 pub trait IntoSignalLike {
   type Target: ?Sized + 'static;
 
+  /// Converts this value into a signal-like source.
   fn into_signal_like(self)
   -> impl SignalLike<Target = Self::Target> + 'static;
 
+  /// Converts this value into a type-erased signal-like source.
   fn into_generic_signal_like(self) -> GenericSignalLike<Self::Target>
   where
     Self: Sized,
@@ -248,7 +255,9 @@ where
   }
 }
 
-/// A signal produced by mapping another signal.
+/// A [`SignalLike`] produced by mapping another signal.
+///
+/// This struct is created by [`SignalLike::map`].
 #[derive(Debug, Clone, Copy)]
 pub struct SignalMap<S, F> {
   source: S,
@@ -270,9 +279,10 @@ where
   }
 }
 
-/// A [`SignalLike`] source mapped through a reference-preserving function.
+/// A [`SignalLike`] produced by mapping through a reference-preserving function.
+///
+/// This struct is created by [`SignalLike::map_ref`].
 #[derive(Debug, Clone, Copy)]
-/// A signal produced by mapping a reference to another signal.
 pub struct SignalMapRef<S, F> {
   source: S,
   f: F,
@@ -300,14 +310,16 @@ where
   }
 }
 
+/// A [`SignalLike`] produced by mapping another signal and flattening nested structure.
+///
+/// This struct is created by [`SignalLike::flat_map`].
 #[derive(Debug, Clone, Copy)]
-/// A signal produced by chaining a transformation.
-pub struct SignalAndThen<S, F> {
+pub struct SignalFlatMap<S, F> {
   source: S,
   f: F,
 }
 
-impl<S, T, F, R, U> SignalLike for SignalAndThen<S, F>
+impl<S, T, F, R, U> SignalLike for SignalFlatMap<S, F>
 where
   S: SignalLike<Target = T>,
   T: ?Sized + 'static,
@@ -413,7 +425,6 @@ impl<T> Clone for Signal<T> {
 impl<T> Copy for Signal<T> {}
 
 /// The write handle paired with a [`Signal`].
-/// A setter for updating a signal value.
 pub struct SignalSetter<T>(pub(super) Signal<T>);
 
 impl<T> SignalSetter<T>
@@ -530,11 +541,12 @@ impl<T> Clone for SignalSetter<T> {
 
 impl<T> Copy for SignalSetter<T> {}
 
-/// The source that produced a signal value.
+/// A non-reactive signal-like source.
 #[derive(Debug)]
 pub struct Source<T>(Rc<T>);
 
 impl<T> Source<T> {
+  /// Creates a non-reactive signal-like source.
   pub fn new(value: T) -> Self {
     Self(Rc::new(value))
   }

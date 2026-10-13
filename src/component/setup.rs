@@ -45,10 +45,13 @@ extern "C" {
 /// Component initialization and setup behavior.
 #[doc(hidden)]
 pub trait Setup {
+  /// Sets the default JavaScript name derived from the Rust field name.
   fn set_default_name(&self, rust_name: &JsString);
 
+  /// Configures this entry on the component host element.
   fn setup(&self, html_element: &HtmlElement);
 
+  /// Converts this entry into its JavaScript representation.
   fn to_js(&self) -> JsValue;
 }
 

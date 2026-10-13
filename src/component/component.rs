@@ -57,8 +57,10 @@ extern "C" {
 
 /// A renderable component.
 pub trait Component: Props {
+  /// Renders this component's template content.
   fn render(self) -> impl Template;
 
+  /// Returns the custom element tag name for this component.
   fn tag_name() -> JsString {
     camel_case_to_kebab_case(Self::struct_name())
   }
