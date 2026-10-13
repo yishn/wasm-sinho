@@ -1,7 +1,7 @@
 use super::{EventOpts, RustEvent};
 use crate::{
   GenericSignalLike, IntoSignalLike, SignalLike, template::use_renderer_state,
-  use_memo,
+  scope::use_memo,
 };
 use js_sys::{Function, JsString};
 use std::{cell::RefCell, rc::Rc, thread::LocalKey};

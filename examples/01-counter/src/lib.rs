@@ -1,6 +1,7 @@
 use sinho::{
-  Component, EventOpts, EventProp, If, Prop, Props, SignalLike, Template,
-  classnames, h, use_effect, use_ref, use_signal,
+  Component, EventOpts, EventProp, Prop, Props, SignalLike, classnames, h,
+  hooks::{use_effect, use_ref, use_signal},
+  template::{If, Template},
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::UnwrapThrowExt;

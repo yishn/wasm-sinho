@@ -1,20 +1,28 @@
 extern crate self as sinho;
 
-pub mod component;
-pub mod scope;
+mod component;
+mod scope;
+
 pub mod template;
 
+pub mod hooks {
+  pub use super::component::{
+    use_context, use_effect, use_effect_once, use_effect_with_deps,
+  };
+
+  pub use super::scope::{
+    Cleanup, Deps, RefSignal, Signal, SignalAndThen, SignalMap, SignalMapRef,
+    SignalRef, SignalSetter, flush_batch, use_batch, use_memo, use_memo_eq,
+    use_ref, use_ref_from_signal, use_signal,
+  };
+}
+
 pub use component::{
-  Component, ContextProp, EventOpts, EventProp, Prop, PropAttribute, Props,
-  RustEvent, use_context, use_effect, use_effect_once, use_effect_with_deps,
+  AttributeType, Component, Context, ContextProp, EventOpts, EventProp,
+  EventPropGeneric, JsConversion, Prop, PropAttribute, Props, RustEvent, Setup,
+  export_component,
 };
-pub use scope::{
-  GenericSignalLike, IntoSignalLike, SignalLike, Source, flush_batch,
-  use_batch, use_memo, use_memo_eq, use_ref, use_ref_from_signal, use_signal,
-};
-pub use template::{
-  Else, ElseIf, For, If, InlineStyle, Portal, Style, Template,
-};
+pub use scope::{GenericSignalLike, IntoSignalLike, SignalLike, Source};
 
 use wasm_bindgen::prelude::wasm_bindgen;
 

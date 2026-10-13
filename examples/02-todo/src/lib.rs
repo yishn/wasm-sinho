@@ -1,7 +1,8 @@
 use js_sys::JsString;
 use sinho::{
-  Component, Else, EventOpts, EventProp, For, If, InlineStyle, Prop, Props,
-  SignalLike, Template, classnames, h, use_ref, use_signal,
+  Component, EventOpts, EventProp, Prop, Props, SignalLike, classnames, h,
+  hooks::{use_ref, use_signal},
+  template::{Else, For, If, InlineStyle, Template},
 };
 use uuid::Uuid;
 use wasm_bindgen::{JsCast, UnwrapThrowExt};

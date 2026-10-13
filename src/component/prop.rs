@@ -2,9 +2,9 @@ use super::{Context, JsConversion, Setup};
 use crate::{
   IntoSignalLike, Source,
   scope::{
-    RefSignal, Signal, SignalLike, SignalRef, SignalSetter, use_ref_from_signal,
+    RefSignal, Signal, SignalLike, SignalRef, SignalSetter, use_ref,
+    use_ref_from_signal, use_signal,
   },
-  use_ref, use_signal,
 };
 use js_sys::{
   Boolean, Function, JsGeneric, JsNullable, JsString, Number, Object,

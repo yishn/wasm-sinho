@@ -1,9 +1,8 @@
 use super::JsConversion;
 use crate::{
   Source,
-  scope::{RefSignal, SignalLike, SignalRef},
+  scope::{RefSignal, SignalLike, SignalRef, use_ref},
   template::use_renderer_state,
-  use_ref,
 };
 use js_sys::{Function, JsGeneric, JsString};
 use std::{any::Any, fmt::Debug, marker::PhantomData, ops::Deref, rc::Rc};

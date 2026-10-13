@@ -1,6 +1,5 @@
-use crate::{
-  scope::{GenericSignalLike, Signal, SignalLike, use_effect_with_deps},
-  use_signal,
+use crate::scope::{
+  GenericSignalLike, Signal, SignalLike, use_effect_with_deps, use_signal,
 };
 use indexmap::IndexMap;
 use std::{hash::Hash, rc::Rc};

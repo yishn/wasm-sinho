@@ -89,8 +89,8 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
             #(#docs)*
             pub fn #field_name(
               self,
-              value: impl ::sinho::scope::IntoSignalLike<
-                Target = <#field_type as ::sinho::scope::SignalLike>::Target
+              value: impl ::sinho::IntoSignalLike<
+                Target = <#field_type as ::sinho::SignalLike>::Target
               > + 'static
             ) -> Self {
               self.#field_name.set(value);
@@ -103,8 +103,8 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
             pub fn #field_name(
               self,
               f: impl Fn(
-                &::sinho::component::RustEvent<
-                  <#field_type as ::sinho::component::EventPropGeneric>::Generic
+                &::sinho::RustEvent<
+                  <#field_type as ::sinho::EventPropGeneric>::Generic
                 >
               ) + 'static
             ) -> Self {
@@ -127,7 +127,7 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
         quote! {
           {
             let setup = Box::new(self.#field_name);
-            ::sinho::component::Setup::set_default_name(
+            ::sinho::Setup::set_default_name(
               setup.as_ref(),
               &From::from(#rust_name),
             );
@@ -158,12 +158,12 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
       #(#setters)*
     }
 
-    impl #impl_generics ::sinho::component::Props for #name #type_generics #where_clause {
+    impl #impl_generics ::sinho::Props for #name #type_generics #where_clause {
       fn struct_name() -> &'static str {
         #export_name
       }
 
-      fn describe(&self) -> Vec<Box<dyn ::sinho::component::Setup>> {
+      fn describe(&self) -> Vec<Box<dyn ::sinho::Setup>> {
         vec![#(#setups),*]
       }
     }
@@ -177,7 +177,7 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
       #[wasm_bindgen::prelude::wasm_bindgen(start, skip_typescript)]
       #[allow(non_snake_case)]
       fn #start_name() {
-        ::sinho::component::export_component::<super::#name>(#export_name);
+        ::sinho::export_component::<super::#name>(#export_name);
       }
     }
   }

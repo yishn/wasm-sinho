@@ -1,8 +1,7 @@
 use super::{ContextProp, EventProp, Prop, provide_context};
 use crate::{
   Source,
-  scope::{Scope, SignalLike, use_effect_once},
-  use_batch,
+  scope::{Scope, SignalLike, use_batch, use_effect_once},
 };
 use js_sys::{Function, JsOption, JsString};
 use std::ops::Deref;
