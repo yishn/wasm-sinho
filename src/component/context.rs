@@ -23,6 +23,7 @@ extern "C" {
   fn add_event_listener(node: &Node, name: &JsString, listener: &Function);
 }
 
+/// A value provided to descendant components through context.
 pub struct Context<T> {
   name: JsString,
   default_value: Box<dyn Fn() -> T>,
@@ -40,6 +41,7 @@ where
   }
 }
 
+/// Declares one or more thread-local component contexts.
 #[macro_export]
 macro_rules! create_context {
   {
@@ -87,6 +89,7 @@ pub(super) fn provide_context<T>(
   );
 }
 
+/// Reads a value from the current component context.
 pub fn use_context<T>(
   context: &'static LocalKey<Context<T>>,
 ) -> impl SignalLike<Target = T> + Copy + 'static

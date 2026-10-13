@@ -1,6 +1,8 @@
 use crate::{IntoSignalLike, SignalLike, Source, scope::SignalRef};
 
+/// A value that can contribute CSS class names.
 pub trait Classname {
+  /// Appends this value's class names to `string`.
   fn append_to(&self, string: &mut String);
 }
 
@@ -27,12 +29,14 @@ where
   }
 }
 
+/// A reactive collection of CSS class names.
 #[derive(Default)]
 pub struct Classnames {
   values: Vec<Box<dyn Fn(&mut String)>>,
 }
 
 impl Classnames {
+  /// Adds a class-name value to this collection.
   pub fn push<T>(&mut self, value: impl IntoSignalLike<Target = T> + 'static)
   where
     T: Classname + 'static,
@@ -67,6 +71,7 @@ impl SignalLike for Classnames {
   }
 }
 
+/// Builds a reactive collection of CSS class names.
 #[macro_export]
 macro_rules! classnames {
   (@single $result:ident <<) => {};

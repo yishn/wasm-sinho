@@ -55,6 +55,7 @@ extern "C" {
   fn define_comopnents();
 }
 
+/// A renderable component.
 pub trait Component: Props {
   fn render(self) -> impl Template;
 
@@ -181,6 +182,7 @@ where
   )
 }
 
+/// Exports a component for use from JavaScript.
 #[doc(hidden)]
 pub fn export_component<C>(name: &str)
 where
@@ -208,6 +210,7 @@ where
   )
 }
 
+/// Registers an effect that runs after rendering.
 pub fn use_effect<C>(f: impl FnMut() -> C + 'static)
 where
   C: Cleanup + 'static,
@@ -223,6 +226,7 @@ where
   }
 }
 
+/// Registers an effect that responds to dependency changes.
 pub fn use_effect_with_deps<C>(
   f: impl FnMut() -> C + 'static,
   deps: impl Deps + 'static,
@@ -240,6 +244,7 @@ pub fn use_effect_with_deps<C>(
   }
 }
 
+/// Registers an effect that runs once after rendering.
 pub fn use_effect_once<C>(f: impl FnOnce() -> C + 'static)
 where
   C: Cleanup + 'static,

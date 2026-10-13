@@ -16,6 +16,7 @@ extern "C" {
   ) -> Function<fn() -> JsValue>;
 }
 
+/// Renders static or reactive CSS for a component.
 #[derive(Clone)]
 pub struct Style {
   light: bool,
@@ -24,6 +25,7 @@ pub struct Style {
 }
 
 impl Style {
+  /// Creates an empty dynamic stylesheet.
   pub fn new() -> Self {
     Self {
       light: false,
@@ -32,17 +34,20 @@ impl Style {
     }
   }
 
+  /// Renders the stylesheet in the document head.
   pub fn light(mut self) -> Self {
     self.light = true;
     self
   }
 
+  /// Sets static CSS content.
   pub fn static_css(mut self, css: String) -> Self {
     self.dynamic = false;
     self.css = GenericSignalLike::source(css);
     self
   }
 
+  /// Sets reactive CSS content.
   pub fn dynamic_css(
     mut self,
     css: impl IntoSignalLike<Target = String>,

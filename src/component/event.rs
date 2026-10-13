@@ -47,6 +47,7 @@ extern "C" {
   fn dispatch_event(node: &Node, evt: &JsValue) -> bool;
 }
 
+/// Options supplied when dispatching an event.
 #[derive(Debug, Clone)]
 pub struct EventOpts<T> {
   detail: T,
@@ -140,6 +141,7 @@ impl __SinhoRustEventDetail {
   }
 }
 
+/// An event value represented in Rust.
 #[repr(transparent)]
 pub struct RustEvent<T> {
   js: _RustEvent,
@@ -251,6 +253,7 @@ impl<T> JsCast for RustEvent<T> {
   }
 }
 
+/// A typed event property for component communication.
 pub struct EventProp<T> {
   pub(super) js_name: RefSignal<Option<JsString>>,
   pub(super) value: RefSignal<Option<Function<fn(JsValue) -> JsValue>>>,
@@ -420,6 +423,7 @@ where
 }
 
 #[doc(hidden)]
+/// A generic event property.
 pub trait EventPropGeneric {
   type Generic;
 }

@@ -11,6 +11,7 @@ extern "C" {
   fn set_style(element: &Node, style: &JsString, value: &JsValue);
 }
 
+/// A value supported by inline CSS properties.
 pub trait StyleValue: ToJsValue {}
 
 macro_rules! impl_style_value {
@@ -28,16 +29,19 @@ impl_style_value! {
 
 impl<T> StyleValue for Option<T> where T: StyleValue {}
 
+/// A collection of reactive inline CSS declarations.
 #[derive(Default)]
 pub struct InlineStyle {
   pub(super) element_updaters: Vec<Box<dyn Fn(&Node)>>,
 }
 
 impl InlineStyle {
+  /// Creates an empty inline-style collection.
   pub fn new() -> Self {
     Self::default()
   }
 
+  /// Sets a reactive inline CSS property.
   pub fn set<T>(
     mut self,
     style: impl Into<JsString> + 'static,

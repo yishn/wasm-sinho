@@ -4,6 +4,7 @@ use std::rc::Rc;
 use wasm_bindgen::UnwrapThrowExt;
 use web_sys::Node;
 
+/// Renders template content into a separate DOM mount node.
 #[derive(Clone)]
 pub struct Portal {
   mount: Node,
@@ -11,6 +12,7 @@ pub struct Portal {
 }
 
 impl Portal {
+  /// Creates a portal targeting `mount`.
   pub fn new(mount: Node) -> Self {
     Self {
       mount,
@@ -18,6 +20,7 @@ impl Portal {
     }
   }
 
+  /// Sets the content rendered into the portal mount.
   pub fn children(mut self, children: impl Template + 'static) -> Self {
     self.children = Rc::new(children);
     self

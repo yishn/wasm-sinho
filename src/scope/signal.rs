@@ -133,6 +133,7 @@ where
   }
 }
 
+/// A type-erased signal-like value.
 pub struct GenericSignalLike<T>(Rc<dyn SignalLike<Target = T>>)
 where
   T: ?Sized;
@@ -173,6 +174,7 @@ where
   }
 }
 
+/// Converts a value into a signal-like value.
 pub trait IntoSignalLike {
   type Target: ?Sized + 'static;
 
@@ -246,6 +248,7 @@ where
   }
 }
 
+/// A signal produced by mapping another signal.
 #[derive(Debug, Clone, Copy)]
 pub struct SignalMap<S, F> {
   source: S,
@@ -269,6 +272,7 @@ where
 
 /// A [`SignalLike`] source mapped through a reference-preserving function.
 #[derive(Debug, Clone, Copy)]
+/// A signal produced by mapping a reference to another signal.
 pub struct SignalMapRef<S, F> {
   source: S,
   f: F,
@@ -297,6 +301,7 @@ where
 }
 
 #[derive(Debug, Clone, Copy)]
+/// A signal produced by chaining a transformation.
 pub struct SignalAndThen<S, F> {
   source: S,
   f: F,
@@ -325,6 +330,7 @@ pub(super) struct Unknown;
 ///
 /// Read it through [`SignalLike::get`] or [`SignalLike::peek`], and mutate it
 /// through the paired [`SignalSetter`] returned by [`use_signal`].
+/// A reactive value that notifies dependents when it changes.
 pub struct Signal<T> {
   pub(super) effects: GenerationalBox<Vec<Effect>>,
   pub(super) value: GenerationalBox<Box<dyn Any>>,
@@ -407,6 +413,7 @@ impl<T> Clone for Signal<T> {
 impl<T> Copy for Signal<T> {}
 
 /// The write handle paired with a [`Signal`].
+/// A setter for updating a signal value.
 pub struct SignalSetter<T>(pub(super) Signal<T>);
 
 impl<T> SignalSetter<T>
@@ -523,6 +530,7 @@ impl<T> Clone for SignalSetter<T> {
 
 impl<T> Copy for SignalSetter<T> {}
 
+/// The source that produced a signal value.
 #[derive(Debug)]
 pub struct Source<T>(Rc<T>);
 
@@ -672,6 +680,7 @@ where
   use_ref_from_signal(Source::new(value))
 }
 
+/// Creates a reactive reference from an existing signal.
 pub fn use_ref_from_signal<T>(
   signal: impl SignalLike<Target = T> + 'static,
 ) -> RefSignal<T>
@@ -683,6 +692,7 @@ where
   RefSignal(signal, signal_setter)
 }
 
+/// Memoizes a value using an equality comparison.
 pub fn use_memo_eq<T>(
   mut f: impl FnMut() -> T + 'static,
 ) -> impl SignalLike<Target = T> + Copy + 'static

@@ -42,6 +42,7 @@ extern "C" {
   );
 }
 
+/// Component initialization and setup behavior.
 #[doc(hidden)]
 pub trait Setup {
   fn set_default_name(&self, rust_name: &JsString);

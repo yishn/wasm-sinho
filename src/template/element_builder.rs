@@ -33,7 +33,9 @@ extern "C" {
   fn set_prop(node: &Node, name: &JsString, value: &JsValue, heuristic: bool);
 }
 
+/// Converts a value to JavaScript for a DOM property or style.
 pub trait ToJsValue {
+  /// Converts this value to its JavaScript representation.
   fn to_js(&self) -> JsValue;
 }
 
@@ -85,6 +87,7 @@ where
   }
 }
 
+/// Builds a DOM element, component, or transparent template node.
 pub struct ElementBuilder {
   create_element: Box<dyn Fn() -> Node>,
   element_updaters: Vec<Box<dyn Fn(&Node)>>,
@@ -95,6 +98,7 @@ pub struct ElementBuilder {
 }
 
 impl ElementBuilder {
+  /// Creates a builder backed by an existing node.
   pub fn transparent(f: impl Fn() -> Node + 'static) -> Self {
     Self {
       create_element: Box::new(f),
@@ -106,6 +110,7 @@ impl ElementBuilder {
     }
   }
 
+  /// Creates a builder for an HTML or SVG tag.
   pub fn tag(tag_name: &str) -> Self {
     let renderer_state = use_renderer_state();
     let svg = {
@@ -135,6 +140,7 @@ impl ElementBuilder {
     }
   }
 
+  /// Creates a builder for a component.
   pub fn component<C>(component: impl Fn() -> C + 'static) -> Self
   where
     C: Component,
@@ -154,6 +160,7 @@ impl ElementBuilder {
     }
   }
 
+  /// Assigns the element node to `dom_ref` while it is mounted.
   pub fn dom_ref(mut self, dom_ref: RefSignal<Option<Node>>) -> Self {
     self.element_updaters.push(Box::new(move |node| {
       use_effect_once(move || {
@@ -165,6 +172,7 @@ impl ElementBuilder {
     self
   }
 
+  /// Sets the element's reactive `class` property.
   pub fn class<T>(self, value: impl IntoSignalLike<Target = T>) -> Self
   where
     T: Borrow<str> + 'static,
@@ -172,11 +180,13 @@ impl ElementBuilder {
     self.set("class", value.into_signal_like().map_ref(|s| s.borrow()))
   }
 
+  /// Applies inline styles to the element.
   pub fn style(mut self, value: InlineStyle) -> Self {
     self.element_updaters.extend(value.element_updaters);
     self
   }
 
+  /// Sets a reactive DOM property.
   pub fn set<T>(
     mut self,
     prop: impl Into<JsString>,
@@ -200,6 +210,7 @@ impl ElementBuilder {
     self
   }
 
+  /// Registers an event listener.
   pub fn on<E>(
     mut self,
     event: impl Into<JsString>,
@@ -232,6 +243,7 @@ impl ElementBuilder {
     self
   }
 
+  /// Adds child template content.
   pub fn children(mut self, children: impl Template) -> Self {
     if self.transparent {
       self.children = Box::new(children);
@@ -272,6 +284,7 @@ impl Template for ElementBuilder {
   }
 }
 
+/// Builds a template element or component.
 #[macro_export]
 macro_rules! h {
   (self) => {

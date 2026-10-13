@@ -33,6 +33,7 @@ extern "C" {
   ) -> JsValue;
 }
 
+/// The JavaScript attribute type used when exporting a property.
 pub trait AttributeType: JsCast + JsGeneric {
   fn attr_transform() -> Function<fn(JsString) -> Self>;
 }
@@ -65,6 +66,7 @@ where
   }
 }
 
+/// Metadata describing a component property attribute.
 pub struct PropAttribute<T, J = ()> {
   pub(super) name: Option<JsString>,
   pub(super) transform: Function<fn(JsString) -> JsValue>,
@@ -115,6 +117,7 @@ impl<T, J> Debug for PropAttribute<T, J> {
   }
 }
 
+/// A configurable component property.
 pub struct Prop<T, J = ()> {
   pub(super) js_name: RefSignal<Option<JsString>>,
   pub(super) default_value: RefSignal<T>,
@@ -323,7 +326,7 @@ where
 
 impl<T, J> Copy for Prop<T, J> {}
 
-/// An optional prop whose value is made available to descendant components as context.
+/// A component property backed by context.
 pub struct ContextProp<T, J = ()>
 where
   T: 'static,
@@ -454,6 +457,7 @@ impl<T, J> Clone for ContextProp<T, J> {
 
 impl<T, J> Copy for ContextProp<T, J> {}
 
+/// Describes the properties accepted by a component.
 pub trait Props: Default + Copy + 'static {
   fn struct_name() -> &'static str;
 

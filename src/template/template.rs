@@ -1,3 +1,4 @@
+//! Types and traits for rendering template output.
 use crate::scope::{IntoSignalLike, SignalLike, use_effect};
 use js_sys::JsString;
 use std::{cell::RefCell, fmt::Display, rc::Rc};
@@ -13,9 +14,12 @@ extern "C" {
   fn set_text_content(node: &Node, text: &JsString) -> Node;
 }
 
+/// The rendered node or node collection produced by a template.
 #[derive(Debug, Clone)]
 pub enum TemplateNode {
+  /// A single DOM node.
   Node(Node),
+  /// A mutable collection of template nodes.
   Fragment(Rc<RefCell<Vec<TemplateNode>>>),
 }
 
@@ -93,7 +97,9 @@ impl From<Vec<TemplateNode>> for TemplateNode {
   }
 }
 
+/// Produces DOM nodes for rendering.
 pub trait Template: 'static {
+  /// Builds the template's rendered node representation.
   fn build(&self) -> TemplateNode;
 }
 

@@ -3,8 +3,10 @@ extern crate self as sinho;
 mod component;
 mod scope;
 
+/// Template primitives and utilities for building component output.
 pub mod template;
 
+/// Hooks and reactive primitives for component state and effects.
 pub mod hooks {
   pub use super::component::{
     use_context, use_effect, use_effect_once, use_effect_with_deps,

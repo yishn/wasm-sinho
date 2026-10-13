@@ -13,6 +13,7 @@ extern "C" {
   fn create_anchor() -> Node;
 }
 
+/// Conditionally renders template content.
 #[derive(Clone)]
 pub struct If {
   condition: GenericSignalLike<bool>,
@@ -20,6 +21,7 @@ pub struct If {
 }
 
 impl If {
+  /// Creates a conditional template.
   pub fn new(condition: impl IntoSignalLike<Target = bool> + 'static) -> Self {
     Self {
       condition: condition.into_generic_signal_like(),
@@ -27,6 +29,7 @@ impl If {
     }
   }
 
+  /// Sets the content rendered when the condition is true.
   pub fn children(mut self, children: impl Template + 'static) -> Self {
     self.children = Rc::new(children);
     self
@@ -46,6 +49,7 @@ impl Template for If {
   }
 }
 
+/// Adds a conditional branch to an `If` template.
 #[derive(Clone)]
 pub struct ElseIf {
   condition: GenericSignalLike<bool>,
@@ -53,6 +57,7 @@ pub struct ElseIf {
 }
 
 impl ElseIf {
+  /// Creates a conditional branch.
   pub fn new(condition: impl IntoSignalLike<Target = bool> + 'static) -> Self {
     Self {
       condition: condition.into_generic_signal_like(),
@@ -60,6 +65,7 @@ impl ElseIf {
     }
   }
 
+  /// Sets the content rendered when this branch is selected.
   pub fn children(mut self, children: impl Template + 'static) -> Self {
     self.children = Rc::new(children);
     self
@@ -135,18 +141,21 @@ impl Template for ElseIf {
   }
 }
 
+/// Adds a fallback branch to an `If` template.
 #[derive(Clone)]
 pub struct Else {
   children: Rc<dyn Template>,
 }
 
 impl Else {
+  /// Creates a fallback branch.
   pub fn new() -> Self {
     Self {
       children: Rc::new(()),
     }
   }
 
+  /// Sets the content rendered when no earlier branch is selected.
   pub fn children(mut self, children: impl Template + 'static) -> Self {
     self.children = Rc::new(children);
     self

@@ -21,6 +21,7 @@ extern "C" {
   fn create_anchor() -> Node;
 }
 
+/// Renders a keyed reactive collection.
 pub struct For<T, K> {
   arr: GenericSignalLike<[T]>,
   key_f: Rc<dyn Fn(&T, usize) -> K>,
@@ -32,6 +33,7 @@ where
   T: 'static,
   K: Eq + Hash + 'static,
 {
+  /// Creates a keyed collection template.
   pub fn each<A>(
     arr: impl IntoSignalLike<Target = A>,
     key_f: impl Fn(&T, usize) -> K + 'static,
@@ -48,6 +50,7 @@ where
     }
   }
 
+  /// Sets the template generated for each item and its index.
   pub fn children<U>(
     mut self,
     children: impl Fn(ItemSignal<T>, Signal<usize>) -> U + 'static,
@@ -64,6 +67,7 @@ impl<T> For<T, usize>
 where
   T: 'static,
 {
+  /// Creates a collection template keyed by each item's index.
   pub fn each_with_index_key<A>(arr: impl IntoSignalLike<Target = A>) -> Self
   where
     A: Borrow<[T]> + 'static + ?Sized,
@@ -82,6 +86,7 @@ impl<T, K> Clone for For<T, K> {
   }
 }
 
+/// A signal for the current value of a collection item.
 pub struct ItemSignal<T> {
   trigger: Signal<()>,
   arr: Signal<GenericSignalLike<[T]>>,

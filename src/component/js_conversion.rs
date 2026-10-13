@@ -1,6 +1,7 @@
 use js_sys::{Boolean, JsGeneric, JsNullable, JsString, Number, Object};
 use wasm_bindgen::{JsCast, JsValue};
 
+/// Conversion between a Rust value and JavaScript.
 pub trait JsConversion: Sized + 'static {
   type JsType: JsCast + JsGeneric;
 
