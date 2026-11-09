@@ -112,12 +112,12 @@ pub trait SignalLike {
   }
 
   /// Flattens a nested signal-like value.
-  fn flatten(self) -> SignalFlatMap<Self, fn(&Self::Target) -> Self::Target>
+  fn flatten(self) -> SignalFlatten<Self>
   where
     Self: Sized,
-    Self::Target: SignalLike + Clone,
+    Self::Target: SignalLike,
   {
-    self.flat_map(|x| x.clone())
+    SignalFlatten { source: self }
   }
 }
 
@@ -332,6 +332,23 @@ where
   fn get(&self) -> SignalRef<Self::Target> {
     let result = (self.f)(&self.source.get());
     result.get()
+  }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SignalFlatten<S> {
+  source: S,
+}
+
+impl<S> SignalLike for SignalFlatten<S>
+where
+  S: SignalLike,
+  S::Target: SignalLike,
+{
+  type Target = <S::Target as SignalLike>::Target;
+
+  fn get(&self) -> SignalRef<Self::Target> {
+    self.source.get().get()
   }
 }
 
