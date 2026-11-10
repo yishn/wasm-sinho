@@ -1,0 +1,13 @@
+{
+  "name": "wasm-sinho",
+  "type": "module",
+  "scripts": {
+    "build-test": "cd test-components && wasm-pack build --target web",
+    "test": "cargo test && npm run build-test && node --test \"./src/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4",
+    "serve": "^14.2.7",
+    "wasm-pack": "^0.15.1"
+  }
+}

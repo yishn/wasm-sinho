@@ -297,7 +297,7 @@ where
     T: JsConversion,
   {
     self.from_js.set(Source::new(Some(Box::new(|x: JsValue| {
-      T::from_js(x.clone().dyn_into::<T::JsType>()?)
+      T::from_js(x.clone().unchecked_into::<T::JsType>())
         .map(|x| Rc::new(x) as Rc<dyn Any>)
         .map_err(|_| x)
     })
@@ -321,7 +321,7 @@ where
     self
       .from_js
       .set(Source::new(Some(Box::new(move |x: JsValue| {
-        from_js(x.clone().dyn_into::<J>()?)
+        from_js(x.clone().unchecked_into::<J>())
           .map(|x| Rc::new(x) as Rc<dyn Any>)
           .map_err(|_| x)
       })

@@ -1,5 +1,5 @@
 const sym = Symbol("component");
-const components = {};
+const allComponents = {};
 
 export const exportedComponents = {};
 
@@ -18,8 +18,8 @@ export const into = (x) => x;
 export const withValue = (value, f) => f(value);
 
 export function getComponentClass(id, tagName, props, onSetup, onMount) {
-  if (components.hasOwnProperty(id)) {
-    return components[id];
+  if (allComponents.hasOwnProperty(id)) {
+    return allComponents[id];
   }
 
   const observedAttributes = [];
@@ -35,7 +35,7 @@ export function getComponentClass(id, tagName, props, onSetup, onMount) {
     }
   }
 
-  components[id] = class extends HTMLElement {
+  allComponents[id] = class extends HTMLElement {
     static observedAttributes = observedAttributes;
     static [sym] = { tagName };
 
@@ -69,30 +69,30 @@ export function getComponentClass(id, tagName, props, onSetup, onMount) {
     }
   };
 
-  return components[id];
+  return allComponents[id];
 }
 
 export function exportComponent(name, id) {
   if (exportedComponents.hasOwnProperty(name)) {
     throw new Error(`Component ${name} is already exported.`);
-  } else if (!components.hasOwnProperty(id)) {
+  } else if (!allComponents.hasOwnProperty(id)) {
     throw new Error(`Component ${id} is not defined.`);
   }
 
-  exportedComponents[name] = components[id];
+  exportedComponents[name] = allComponents[id];
 }
 
 export function createComponent(id, f) {
-  if (!components.hasOwnProperty(id)) {
+  if (!allComponents.hasOwnProperty(id)) {
     throw new Error(`Component ${id} is not defined.`);
   }
 
-  return new components[id](f);
+  return new allComponents[id](f);
 }
 
 export function defineComponents(prefix, ...components) {
   if (components.length == 0) {
-    return defineComponents(prefix, ...Object.values(components));
+    components = Object.values(allComponents);
   }
 
   for (const component of components) {

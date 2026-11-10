@@ -174,7 +174,7 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
       #[wasm_bindgen::prelude::wasm_bindgen(typescript_custom_section)]
       const TYPES: &'static str = #types;
 
-      #[wasm_bindgen::prelude::wasm_bindgen(start, skip_typescript)]
+      #[wasm_bindgen::prelude::wasm_bindgen(start, private)]
       #[allow(non_snake_case)]
       fn #start_name() {
         ::sinho::export_component::<super::#name>(#export_name);
@@ -199,8 +199,8 @@ mod tests {
     };
 
     assert_eq!(
-      jsdoc_from_attributes(&input.attrs),
-      "/**\n * A counter component.\n * \n * Used to display a changing value.\n */\n"
+      jsdoc_from_attributes(&input.attrs).trim(),
+      "/**\n * A counter component.\n * \n * Used to display a changing value.\n */"
     );
   }
 }

@@ -24,7 +24,7 @@ impl Default for Greeting {
 
 impl Component for Greeting {
   fn render(self) -> impl Template {
-    h!(h1).children(("Hello, ", self.name))
+    h!(h1).children(("Hello, ", self.name, "!"))
   }
 }
 
@@ -52,12 +52,12 @@ impl Default for GreetingWithAge {
 impl Component for GreetingWithAge {
   fn render(self) -> impl Template {
     (
-      h!(h1).children(("Hello, ", self.name)),
+      h!(h1).children(("Hello, ", self.name, "!")),
       If::new(move || self.age.get().is_some()).children(
         //
         h!(h2).children((
           "You are ",
-          self.age.get().unwrap_or_default(),
+          move || self.age.get().unwrap(),
           " years old",
         )),
       ),
