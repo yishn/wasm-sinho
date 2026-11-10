@@ -1,6 +1,7 @@
 use super::{
   Template, TemplateNode,
   arr_mutation::{ArrMutation, use_arr_mutation},
+  create_anchor,
 };
 use crate::{
   IntoSignalLike, SignalLike,
@@ -12,14 +13,6 @@ use crate::{
 use std::{
   borrow::Borrow, cell::RefCell, collections::HashMap, hash::Hash, rc::Rc,
 };
-use wasm_bindgen::prelude::wasm_bindgen;
-use web_sys::Node;
-
-#[wasm_bindgen(module = "/src/template/element_builder.js")]
-extern "C" {
-  #[wasm_bindgen(js_name = createAnchor)]
-  fn create_anchor() -> Node;
-}
 
 /// Renders a keyed reactive collection.
 pub struct For<T, K> {

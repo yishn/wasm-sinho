@@ -1,17 +1,10 @@
-use super::{Template, TemplateNode, use_renderer_state};
+use super::{Template, TemplateNode, create_anchor, use_renderer_state};
 use crate::{
   IntoSignalLike, SignalLike,
   scope::{GenericSignalLike, use_effect_with_deps, use_memo_eq, use_subscope},
 };
 use std::{cell::RefCell, rc::Rc};
-use wasm_bindgen::{UnwrapThrowExt, prelude::wasm_bindgen};
-use web_sys::Node;
-
-#[wasm_bindgen(module = "/src/template/element_builder.js")]
-extern "C" {
-  #[wasm_bindgen(js_name = createAnchor)]
-  fn create_anchor() -> Node;
-}
+use wasm_bindgen::UnwrapThrowExt;
 
 /// Conditionally renders template content.
 #[derive(Clone)]

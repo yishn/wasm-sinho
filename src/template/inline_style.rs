@@ -1,15 +1,8 @@
-use super::ToJsValue;
+use super::{ToJsValue, set_style};
 use crate::{IntoSignalLike, SignalLike, scope::use_effect};
 use js_sys::{JsString, Number};
-use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
-use web_sys::Node;
 use std::rc::Rc;
-
-#[wasm_bindgen(module = "/src/template/element_builder.js")]
-extern "C" {
-  #[wasm_bindgen(js_name = "setStyle")]
-  fn set_style(element: &Node, style: &JsString, value: &JsValue);
-}
+use web_sys::Node;
 
 /// A value supported by inline CSS properties.
 pub trait StyleValue: ToJsValue {}

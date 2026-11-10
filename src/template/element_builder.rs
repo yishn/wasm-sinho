@@ -20,17 +20,27 @@ use web_sys::{Event, Node};
 
 #[wasm_bindgen(module = "/src/template/element_builder.js")]
 extern "C" {
+  #[wasm_bindgen(js_name = createAnchor)]
+  pub(super) fn create_anchor() -> Node;
+
   #[wasm_bindgen(js_name = createElement)]
   fn _create_element(tag_name: &JsString, svg: bool) -> Node;
 
   #[wasm_bindgen(js_name = addEventListener)]
-  fn add_event_listener(node: &Node, name: &JsString, listener: &Function);
+  pub(crate) fn add_event_listener(
+    node: &Node,
+    name: &JsString,
+    listener: &Function,
+  );
 
   #[wasm_bindgen(js_name = removeEventListener)]
   fn remove_event_listener(node: &Node, name: &JsString, listener: &Function);
 
   #[wasm_bindgen(js_name = setProp)]
   fn set_prop(node: &Node, name: &JsString, value: &JsValue, heuristic: bool);
+
+  #[wasm_bindgen(js_name = "setStyle")]
+  pub(super) fn set_style(element: &Node, style: &JsString, value: &JsValue);
 }
 
 /// Converts a value to JavaScript for a DOM property or style.

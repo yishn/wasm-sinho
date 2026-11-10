@@ -21,7 +21,11 @@ use web_sys::{HtmlElement, ShadowRoot};
 
 #[wasm_bindgen(module = "/src/component/component.js")]
 extern "C" {
-  #[wasm_bindgen(reexport = "components", js_name = "exportedComponents", skip_typescript)]
+  #[wasm_bindgen(
+    reexport = "components",
+    js_name = "exportedComponents",
+    skip_typescript
+  )]
   fn exported_components();
 
   #[wasm_bindgen(js_name = "camelCaseToKebabCase")]

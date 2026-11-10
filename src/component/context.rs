@@ -1,26 +1,21 @@
 use super::{EventOpts, RustEvent};
 use crate::{
-  GenericSignalLike, IntoSignalLike, SignalLike, scope::use_memo,
-  template::use_renderer_state,
+  GenericSignalLike, IntoSignalLike, SignalLike,
+  scope::use_memo,
+  template::{add_event_listener, use_renderer_state},
 };
-use js_sys::{Function, JsString};
+use js_sys::JsString;
 use std::{cell::RefCell, rc::Rc, thread::LocalKey};
 use wasm_bindgen::{
   JsCast, JsValue, UnwrapThrowExt,
   prelude::{Closure, wasm_bindgen},
 };
-use web_sys::{HtmlElement, Node};
+use web_sys::HtmlElement;
 
 #[wasm_bindgen(module = "/src/component/context.js")]
 extern "C" {
   #[wasm_bindgen(js_name = "randomUUID")]
   fn random_uuid() -> JsString;
-}
-
-#[wasm_bindgen(module = "/src/template/element_builder.js")]
-extern "C" {
-  #[wasm_bindgen(js_name = addEventListener)]
-  fn add_event_listener(node: &Node, name: &JsString, listener: &Function);
 }
 
 /// A value provided to descendant components through context.
