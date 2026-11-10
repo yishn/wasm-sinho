@@ -68,20 +68,20 @@ impl<T> EventOpts<T> {
   }
 
   /// Sets whether the event bubbles.
-  pub fn bubbles(mut self, value: bool) -> Self {
-    self.bubbles = value;
+  pub fn bubbles(mut self) -> Self {
+    self.bubbles = true;
     self
   }
 
   /// Sets whether the event is cancelable.
-  pub fn cancelable(mut self, value: bool) -> Self {
-    self.cancelable = value;
+  pub fn cancelable(mut self) -> Self {
+    self.cancelable = true;
     self
   }
 
   /// Sets whether the event crosses shadow DOM boundaries.
-  pub fn composed(mut self, value: bool) -> Self {
-    self.composed = value;
+  pub fn composed(mut self) -> Self {
+    self.composed = true;
     self
   }
 }

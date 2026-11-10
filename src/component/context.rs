@@ -111,8 +111,8 @@ where
           *result.borrow_mut() = value;
         }
       })))
-      .bubbles(true)
-      .composed(true),
+      .bubbles()
+      .composed(),
       None,
       None,
     );
