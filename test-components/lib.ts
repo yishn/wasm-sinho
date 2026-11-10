@@ -9,7 +9,7 @@ const wasm = await readFile(
 export async function setup() {
   const mod = await import("./pkg/test_components.js");
 
-  mod.initSync(wasm);
+  mod.initSync({ module: wasm });
   mod.defineComponents("test-");
 
   return mod.components;

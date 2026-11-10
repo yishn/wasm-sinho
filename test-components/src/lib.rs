@@ -193,14 +193,15 @@ impl Default for NestedIfUl {
 impl Component for NestedIfUl {
   fn render(self) -> impl Template {
     h!(ul).children(
-      For::each(self.list.map_ref(|list| &list.0), |item, _| item.clone())
-        .children(|item, _| {
+      For::each_with_index_key(self.list.map_ref(|list| &list.0)).children(
+        |item, _| {
           (
             If::new(move || *item.get() == "b").children(h!(li).children(item)),
             ElseIf::new(move || *item.get() == "d")
               .children(h!(li).children("special")),
           )
-        }),
+        },
+      ),
     )
   }
 }

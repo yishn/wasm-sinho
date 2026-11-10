@@ -148,7 +148,9 @@ pub fn derive_props(tokens: TokenStream) -> TokenStream {
     r#"
       export namespace components {{
         {jsdoc}
-        export class {export_name} extends HTMLElement {{}}
+        export class {export_name} extends HTMLElement {{
+          [property: string]: any;
+        }}
       }}
     "#
   );

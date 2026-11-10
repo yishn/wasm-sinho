@@ -24,10 +24,10 @@ test("Component with reactive prop", () => {
 
   assert.strictEqual(h1.textContent, "Hello, World!");
 
-  (el as any).name = "John";
+  el.name = "John";
   assert.strictEqual(h1.textContent, "Hello, John!");
 
-  (el as any).name = undefined;
+  el.name = undefined;
   assert.strictEqual(h1.textContent, "Hello, World!");
 });
 
@@ -60,7 +60,7 @@ test("Component with events", () => {
   const el = new components.CustomButton();
   document.body.append(el);
 
-  (el as any).text = "Click me";
+  el.text = "Click me";
   let clicked: boolean = false;
 
   el.addEventListener("button-click", (_evt) => {

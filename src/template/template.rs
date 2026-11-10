@@ -31,7 +31,7 @@ impl TemplateNode {
       {
         Some(node.clone())
       }
-      TemplateNode::Fragment(vec) => {
+      TemplateNode::Fragment(vec) if vec.borrow().len() > 0 => {
         let last_index = last_index.unwrap_or(vec.borrow().len() - 1);
         if last_index >= vec.borrow().len() {
           panic!("out of bounds");
