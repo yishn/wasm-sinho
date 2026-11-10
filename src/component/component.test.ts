@@ -11,8 +11,8 @@ beforeEach(async () => {
   components = await setup();
 });
 
-afterEach(() => {
-  GlobalRegistrator.unregister();
+afterEach(async () => {
+  await GlobalRegistrator.unregister();
 });
 
 test("Component with reactive prop", () => {

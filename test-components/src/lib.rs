@@ -3,7 +3,7 @@ use sinho::{
   Component, ContextProp, EventOpts, EventProp, JsConversion, Prop, Props,
   SignalLike, create_context, h,
   hooks::use_context,
-  template::{Else, ElseIf, For, If, Template},
+  template::{Else, ElseIf, For, If, Style, Template},
 };
 use wasm_bindgen::JsValue;
 use web_sys::MouseEvent;
@@ -265,6 +265,75 @@ impl Component for ContextProvider {
     (
       h!(MiddleComponent::default()),
       h!(ContextConsumer::default()),
+    )
+  }
+}
+
+#[derive(Props, Debug, Clone, Copy)]
+pub struct DynamicStyleComponent {
+  css: Prop<String>,
+}
+
+impl Default for DynamicStyleComponent {
+  fn default() -> Self {
+    Self {
+      css: Prop::new("p { color: red; }".into())
+        .default_js_conversion()
+        .finish(),
+    }
+  }
+}
+
+impl Component for DynamicStyleComponent {
+  fn render(self) -> impl Template {
+    (Style::new().dynamic_css(self.css), h!(p).children("styled"))
+  }
+}
+
+#[derive(Props, Debug, Clone, Copy)]
+pub struct DynamicLightStyleComponent {
+  css: Prop<String>,
+}
+
+impl Default for DynamicLightStyleComponent {
+  fn default() -> Self {
+    Self {
+      css: Prop::new("p { color: red; }".into())
+        .default_js_conversion()
+        .finish(),
+    }
+  }
+}
+
+impl Component for DynamicLightStyleComponent {
+  fn render(self) -> impl Template {
+    (
+      Style::new().light().dynamic_css(self.css),
+      h!(p).children("styled"),
+    )
+  }
+}
+
+#[derive(Props, Debug, Default, Clone, Copy)]
+pub struct StaticStyleComponent;
+
+impl Component for StaticStyleComponent {
+  fn render(self) -> impl Template {
+    (
+      Style::new().static_css("p { color: red; }".into()),
+      h!(p).children("styled"),
+    )
+  }
+}
+
+#[derive(Props, Debug, Default, Clone, Copy)]
+pub struct StaticLightStyleComponent;
+
+impl Component for StaticLightStyleComponent {
+  fn render(self) -> impl Template {
+    (
+      Style::new().light().static_css("p { color: red; }".into()),
+      h!(p).children("styled"),
     )
   }
 }

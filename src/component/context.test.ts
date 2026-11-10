@@ -14,8 +14,8 @@ beforeEach(async () => {
   document.body.append(contextProvider);
 });
 
-afterEach(() => {
-  GlobalRegistrator.unregister();
+afterEach(async () => {
+  await GlobalRegistrator.unregister();
 });
 
 const contextConsumer1 = () =>
