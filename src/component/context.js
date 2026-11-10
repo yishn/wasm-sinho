@@ -1,1 +1,1 @@
-export const randomUUID = crypto.randomUUID;
+export const randomUUID = () => crypto.randomUUID();

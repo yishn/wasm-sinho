@@ -350,7 +350,7 @@ where
 
 impl<T> ContextProp<T>
 where
-  T: Default + 'static,
+  T: 'static,
 {
   /// Creates a context-backed property.
   pub fn new(context: &'static LocalKey<Context<T>>) -> Self {

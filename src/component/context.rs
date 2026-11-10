@@ -1,7 +1,7 @@
 use super::{EventOpts, RustEvent};
 use crate::{
-  GenericSignalLike, IntoSignalLike, SignalLike, template::use_renderer_state,
-  scope::use_memo,
+  GenericSignalLike, IntoSignalLike, SignalLike, scope::use_memo,
+  template::use_renderer_state,
 };
 use js_sys::{Function, JsString};
 use std::{cell::RefCell, rc::Rc, thread::LocalKey};
@@ -11,7 +11,7 @@ use wasm_bindgen::{
 };
 use web_sys::{HtmlElement, Node};
 
-#[wasm_bindgen(module = "/src/component/component.js")]
+#[wasm_bindgen(module = "/src/component/context.js")]
 extern "C" {
   #[wasm_bindgen(js_name = "randomUUID")]
   fn random_uuid() -> JsString;
@@ -54,11 +54,10 @@ macro_rules! create_context {
     thread_local! {
       $(
         $( #[$meta] )*
-        $vis static $name: $crate::component::Context<$T>
-          = $crate::component::Context::new(|| $expr);
+        $vis static $name: $crate::Context<$T> = $crate::Context::new(|| $expr);
       )*
     }
-  };
+  }
 }
 
 struct ContextDetails<T>(Box<dyn Fn(GenericSignalLike<Option<T>>)>);
