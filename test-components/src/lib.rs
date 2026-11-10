@@ -3,10 +3,15 @@ use sinho::{
   Component, ContextProp, EventOpts, EventProp, JsConversion, Prop, Props,
   SignalLike, create_context, h,
   hooks::use_context,
-  template::{Else, ElseIf, For, If, Style, Template},
+  template::{Else, ElseIf, For, If, Portal, Style, Template},
 };
-use wasm_bindgen::JsValue;
-use web_sys::MouseEvent;
+use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
+use web_sys::{MouseEvent, Node};
+
+#[wasm_bindgen(inline_js = "export function head() { return document.head; }")]
+extern "C" {
+  fn head() -> Node;
+}
 
 #[derive(Props, Debug, Clone, Copy)]
 pub struct Greeting {
@@ -334,6 +339,21 @@ impl Component for StaticLightStyleComponent {
     (
       Style::new().light().static_css("p { color: red; }".into()),
       h!(p).children("styled"),
+    )
+  }
+}
+
+#[derive(Props, Debug, Default, Clone, Copy)]
+pub struct PortalComponent;
+
+impl Component for PortalComponent {
+  fn render(self) -> impl Template {
+    (
+      Portal::new(head()).children((
+        h!(p).children("first portal child"),
+        h!(p).children("second portal child"),
+      )),
+      h!(div).children("component content"),
     )
   }
 }
