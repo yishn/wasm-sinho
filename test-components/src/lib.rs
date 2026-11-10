@@ -1,6 +1,8 @@
 use js_sys::Array;
 use sinho::{
-  Component, EventOpts, EventProp, JsConversion, Prop, Props, SignalLike, h,
+  Component, ContextProp, EventOpts, EventProp, JsConversion, Prop, Props,
+  SignalLike, create_context, h,
+  hooks::use_context,
   template::{Else, ElseIf, For, If, Template},
 };
 use wasm_bindgen::JsValue;
@@ -202,6 +204,67 @@ impl Component for NestedIfUl {
           )
         },
       ),
+    )
+  }
+}
+
+create_context! {
+  static GREETING_CONTEXT: String = "Hello".to_string();
+}
+
+#[derive(Props, Debug, Clone, Copy)]
+struct ContextConsumer {
+  greeting: ContextProp<String>,
+}
+
+impl Default for ContextConsumer {
+  fn default() -> Self {
+    Self {
+      greeting: ContextProp::new(&GREETING_CONTEXT)
+        .default_js_conversion()
+        .finish(),
+    }
+  }
+}
+
+impl Component for ContextConsumer {
+  fn render(self) -> impl Template {
+    let greeting = use_context(&GREETING_CONTEXT);
+
+    greeting
+  }
+}
+
+#[derive(Props, Debug, Default, Clone, Copy)]
+struct MiddleComponent;
+
+impl Component for MiddleComponent {
+  fn render(self) -> impl Template {
+    h!(ContextConsumer::default())
+  }
+}
+
+#[derive(Props, Debug, Clone, Copy)]
+struct ContextProvider {
+  greeting: ContextProp<String>,
+}
+
+impl Default for ContextProvider {
+  fn default() -> Self {
+    Self {
+      greeting: ContextProp::new(&GREETING_CONTEXT)
+        .default_js_conversion()
+        .default_attribute()
+        .finish(),
+    }
+  }
+}
+
+impl Component for ContextProvider {
+  fn render(self) -> impl Template {
+    (
+      h!(MiddleComponent::default()),
+      h!(ContextConsumer::default()),
     )
   }
 }

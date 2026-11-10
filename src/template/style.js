@@ -1,6 +1,10 @@
 const styleSheetRegistrySym = Symbol("styleSheetRegistry");
 const globalStyleSheetRegistry = new Map();
 
+export const head = () => window.document.head;
+
+export const document = () => window.document;
+
 const getLocalStyleSheetRegistry = (obj) =>
   (obj[styleSheetRegistrySym] ??= new Map());
 

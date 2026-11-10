@@ -11,10 +11,7 @@ js-sys = "0.3.104"
 web-sys = { version = "0.3.104", features = [
   "Event",
   "HtmlElement",
-  "ShadowRoot",
-  "Window",
-  "Document",
-  "HtmlHeadElement",
+  "ShadowRoot"
 ] }
 indexmap = "2.14.2"
 

@@ -5,7 +5,7 @@ use crate::{
 };
 use js_sys::{Function, JsString};
 use wasm_bindgen::{JsValue, UnwrapThrowExt, prelude::wasm_bindgen};
-use web_sys::window;
+use web_sys::Node;
 
 #[wasm_bindgen(module = "/src/template/style.js")]
 extern "C" {
@@ -14,6 +14,12 @@ extern "C" {
     style_root: &JsValue,
     css: &JsString,
   ) -> Function<fn() -> JsValue>;
+
+  #[wasm_bindgen]
+  fn head() -> Node;
+
+  #[wasm_bindgen]
+  fn document() -> Node;
 }
 
 /// Renders static or reactive CSS for a component.
@@ -64,23 +70,13 @@ impl Template for Style {
       let style_el = h!(style).children(self.css.clone());
 
       if self.light {
-        Portal::new(
-          window()
-            .unwrap_throw()
-            .document()
-            .unwrap_throw()
-            .head()
-            .unwrap_throw()
-            .into(),
-        )
-        .children(style_el)
-        .build()
+        Portal::new(head()).children(style_el).build()
       } else {
         style_el.build()
       }
     } else {
       let style_root = if self.light {
-        window().unwrap_throw().document().unwrap_throw().into()
+        document()
       } else {
         use_renderer_state()
           .get()
