@@ -1,7 +1,7 @@
 //! Types and traits for rendering template output.
 use crate::scope::{IntoSignalLike, SignalLike, use_effect};
 use js_sys::JsString;
-use std::{cell::RefCell, fmt::Display, rc::Rc};
+use std::{cell::RefCell, fmt::Display, ops::Deref, rc::Rc};
 use wasm_bindgen::prelude::wasm_bindgen;
 use web_sys::Node;
 
@@ -106,6 +106,12 @@ pub trait Template: 'static {
 impl Template for () {
   fn build(&self) -> TemplateNode {
     TemplateNode::default()
+  }
+}
+
+impl Template for Box<dyn Template> {
+  fn build(&self) -> TemplateNode {
+    self.deref().build()
   }
 }
 
