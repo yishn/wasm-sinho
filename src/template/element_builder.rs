@@ -192,7 +192,13 @@ impl ElementBuilder {
 
   /// Applies inline styles to the element.
   pub fn style(mut self, value: InlineStyle) -> Self {
-    self.element_updaters.extend(value.element_updaters);
+    let element_updaters = value.element_updaters;
+
+    self.element_updaters.push(Box::new(move |node| {
+      for f in &element_updaters {
+        f(node);
+      }
+    }));
     self
   }
 

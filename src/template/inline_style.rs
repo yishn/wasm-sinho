@@ -23,9 +23,9 @@ impl_style_value! {
 impl<T> StyleValue for Option<T> where T: StyleValue {}
 
 /// A collection of reactive inline CSS declarations.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct InlineStyle {
-  pub(super) element_updaters: Vec<Box<dyn Fn(&Node)>>,
+  pub(super) element_updaters: Vec<Rc<dyn Fn(&Node)>>,
 }
 
 impl InlineStyle {
@@ -46,7 +46,7 @@ impl InlineStyle {
     let style = style.into();
     let value = Rc::new(value.into_signal_like());
 
-    self.element_updaters.push(Box::new(move |node| {
+    self.element_updaters.push(Rc::new(move |node| {
       let node = node.clone();
       let style = style.clone();
       let value = value.clone();
