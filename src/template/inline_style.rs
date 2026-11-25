@@ -57,6 +57,12 @@ impl InlineStyle {
     }));
     self
   }
+
+  /// Merges another `InlineStyle` into this one.
+  pub fn merge(mut self, other: Self) -> Self {
+    self.element_updaters.extend(other.element_updaters);
+    self
+  }
 }
 
 macro_rules! impl_styles_fn {
