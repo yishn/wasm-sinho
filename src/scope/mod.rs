@@ -11,6 +11,99 @@ pub use signal::*;
 #[cfg(test)]
 mod tests {
   use super::*;
+  use std::{cell::Cell, rc::Rc};
+
+  #[test]
+  fn disposing_scopes_removes_signal_subscriptions() {
+    let (source, set_source) = use_signal(0);
+    let runs = Rc::new(Cell::new(0));
+    let (_, survivor) = use_subscope(|| {
+      let runs = runs.clone();
+      use_effect(move || {
+        source.get();
+        runs.set(runs.get() + 1);
+      });
+    });
+    let baseline = source.effects.read().len();
+
+    for _ in 0..32 {
+      let (nested, handle) = use_subscope(|| {
+        use_effect(move || {
+          source.get();
+          source.get();
+        });
+        use_effect_with_deps(|| {}, (source,));
+        let (_, nested) = use_subscope(|| {
+          use_effect(move || {
+            source.get();
+          });
+        });
+        nested
+      });
+      drop(handle);
+      drop(nested);
+      assert_eq!(source.effects.read().len(), baseline);
+    }
+
+    set_source.set(1);
+    assert_eq!(runs.get(), 2);
+    drop(survivor);
+    assert!(source.effects.read().is_empty());
+  }
+
+  #[test]
+  fn disposing_effect_unsubscribes_before_cleanup_updates() {
+    let (source, set_source) = use_signal(0);
+    let runs = Rc::new(Cell::new(0));
+    let (_, handle) = use_subscope(|| {
+      let runs = runs.clone();
+      use_effect(move || {
+        source.get();
+        runs.set(runs.get() + 1);
+        move || set_source.set(1)
+      });
+    });
+
+    drop(handle);
+    assert_eq!(*source.get(), 1);
+    assert_eq!(runs.get(), 1);
+    assert!(source.effects.read().is_empty());
+  }
+
+  #[test]
+  fn disposing_effect_tolerates_already_disposed_dependencies() {
+    let (_, parent) = use_subscope(|| {
+      let (source, child) = use_subscope(|| use_signal(0).0);
+      use_effect(move || {
+        source.get();
+      });
+      drop(child);
+    });
+
+    drop(parent);
+  }
+
+  #[test]
+  fn child_cleanup_does_not_rerun_disposing_parent_effect() {
+    let (source, set_source) = use_signal(0);
+    let runs = Rc::new(Cell::new(0));
+    let (child, parent) = use_subscope(|| {
+      let runs = runs.clone();
+      use_effect(move || {
+        source.get();
+        runs.set(runs.get() + 1);
+      });
+      use_subscope(|| {
+        use_effect_once(|| move || set_source.set(1));
+      })
+      .1
+    });
+
+    drop(parent);
+    drop(child);
+    assert_eq!(*source.get(), 1);
+    assert_eq!(runs.get(), 1);
+  }
 
   #[test]
   fn nested_effects_and_cleanups() {

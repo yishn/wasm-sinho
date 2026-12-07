@@ -154,6 +154,10 @@ impl Drop for Scope {
       return;
     }
 
+    for effect in self.effects.iter().rev() {
+      effect.unsubscribe();
+    }
+
     for id in self.subscopes.drain(..).rev() {
       let scope = SCOPES.with_borrow_mut(|scopes| scopes.remove(&id));
       drop(scope);

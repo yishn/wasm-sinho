@@ -109,6 +109,16 @@ impl Effect {
     }
   }
 
+  pub fn unsubscribe(&self) {
+    let mut inner = self.inner.write();
+
+    for source in inner.deps.drain(..) {
+      if let Ok(mut effects) = source.effects.try_write() {
+        effects.retain(|effect| effect != self);
+      }
+    }
+  }
+
   pub fn run<D>(&self, deps: Option<D>)
   where
     D: Deps,
