@@ -17,7 +17,7 @@ use wasm_bindgen::{
   JsCast, JsValue, UnwrapThrowExt,
   prelude::{Closure, wasm_bindgen},
 };
-use web_sys::HtmlElement;
+use web_sys::{HtmlElement, ShadowRoot};
 
 #[wasm_bindgen(module = "/src/component/component.js")]
 extern "C" {
@@ -45,7 +45,6 @@ extern "C" {
     id: &str,
     tag_name: &JsString,
     props: &Array,
-    shadow_root: bool,
     on_setup: &Function,
     on_mount: &Function,
   ) -> JsValue;
@@ -64,11 +63,6 @@ extern "C" {
 pub trait Component: Props {
   /// Renders this component's template content.
   fn render(self) -> impl Template;
-
-  /// Determines whether this component should use a shadow root for its content.
-  fn shadow_root() -> bool {
-    true
-  }
 
   /// Returns the custom element tag name for this component.
   fn tag_name() -> JsString {
@@ -124,7 +118,7 @@ where
 
   let on_mount = move |props: &__SinhoComponentProps,
                        html_element: &HtmlElement,
-                       render_root: &HtmlElement| {
+                       shadow_root: &ShadowRoot| {
     let (_, handle) = use_subscope(|| {
       provide_context(
         Source::new(RendererState {
@@ -140,11 +134,11 @@ where
               let nodes = component.render().build();
 
               for node in &nodes {
-                render_root.append_child(&node).unwrap_throw();
+                shadow_root.append_child(&node).unwrap_throw();
               }
 
               _use_effect_once(|| {
-                let shadow_root = render_root.clone();
+                let shadow_root = shadow_root.clone();
 
                 move || shadow_root.set_inner_html("")
               });
@@ -177,13 +171,12 @@ where
     type_name::<C>(),
     &C::tag_name().into(),
     &props,
-    C::shadow_root(),
     Closure::<dyn Fn(HtmlElement, Option<Function>) -> JsValue>::own(
       move |el, f| on_setup(el, f).into(),
     )
     .into_js_value()
     .unchecked_ref(),
-    Closure::<dyn FnMut(JsValue, HtmlElement, HtmlElement) -> JsValue>::own(
+    Closure::<dyn FnMut(JsValue, HtmlElement, ShadowRoot) -> JsValue>::own(
       move |props, el, shadow_root| {
         with_component_props(props, &mut move |props| {
           on_mount(props, &el, &shadow_root).into()
