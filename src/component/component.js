@@ -17,7 +17,14 @@ export function camelCaseToKebabCase(str) {
 export const into = (x) => x;
 export const withValue = (value, f) => f(value);
 
-export function getComponentClass(id, tagName, props, onSetup, onMount) {
+export function getComponentClass(
+  id,
+  tagName,
+  props,
+  shadowRoot,
+  onSetup,
+  onMount,
+) {
   if (allComponents.hasOwnProperty(id)) {
     return allComponents[id];
   }
@@ -44,7 +51,9 @@ export function getComponentClass(id, tagName, props, onSetup, onMount) {
     constructor(f) {
       super();
 
-      this[sym].shadowRoot = this.attachShadow({ mode: "open" });
+      this[sym].renderRoot = shadowRoot
+        ? this.attachShadow({ mode: "open" })
+        : this;
       this[sym].props = onSetup(this, f);
     }
 
@@ -52,7 +61,7 @@ export function getComponentClass(id, tagName, props, onSetup, onMount) {
       this[sym].mountHandle = onMount(
         this[sym].props,
         this,
-        this[sym].shadowRoot,
+        this[sym].renderRoot,
       );
     }
 
