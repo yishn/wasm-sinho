@@ -11,7 +11,35 @@ pub use signal::*;
 #[cfg(test)]
 mod tests {
   use super::*;
-  use std::{cell::Cell, rc::Rc};
+  use std::{cell::{Cell, RefCell}, rc::Rc};
+
+  #[test]
+  fn nested_flush_preserves_effect_dependencies() {
+    let values = Rc::new(RefCell::new(Vec::new()));
+    let (_, handle) = use_subscope(|| {
+      let width = use_ref(0);
+      let height = use_ref(0);
+      let values = values.clone();
+
+      use_effect(move || {
+        let size = (*width.get(), *height.get());
+        width.get();
+        height.get();
+        values.borrow_mut().push(size);
+        flush_batch();
+      });
+
+      use_batch(|| {
+        width.set(1);
+        height.set(2);
+      });
+      width.set(3);
+      height.set(4);
+    });
+
+    assert_eq!(&*values.borrow(), &[(0, 0), (1, 2), (3, 2), (3, 4)]);
+    drop(handle);
+  }
 
   #[test]
   fn disposing_scopes_removes_signal_subscriptions() {

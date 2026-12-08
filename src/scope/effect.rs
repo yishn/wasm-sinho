@@ -123,6 +123,15 @@ impl Effect {
   where
     D: Deps,
   {
+    let Some(mut f) = self
+      .inner
+      .try_write()
+      .ok()
+      .and_then(|mut inner| inner.run.take())
+    else {
+      return;
+    };
+
     let untracked = self.fixed_deps;
 
     let (prev_effect, prev_untracked) = GLOBAL_STATE.with_borrow_mut(|s| {
@@ -160,17 +169,10 @@ impl Effect {
     GLOBAL_STATE.with_borrow_mut(|s| s.curr_untracked = untracked);
     self.clean();
 
-    if let Some(mut f) = self
-      .inner
-      .try_write()
-      .ok()
-      .and_then(|mut inner| inner.run.take())
-    {
-      let cleanup = Scope::run(self.scope, || use_batch(&mut f)).flatten();
+    let cleanup = Scope::run(self.scope, || use_batch(&mut f)).flatten();
 
-      self.inner.write().run = Some(f);
-      self.inner.write().clean = cleanup;
-    }
+    self.inner.write().run = Some(f);
+    self.inner.write().clean = cleanup;
 
     // Restore scope state
 
