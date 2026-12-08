@@ -115,6 +115,12 @@ impl Template for Box<dyn Template> {
   }
 }
 
+impl Template for Rc<dyn Template> {
+  fn build(&self) -> TemplateNode {
+    self.deref().build()
+  }
+}
+
 macro_rules! impl_into_template_for_tuples {
   (@impl) => {};
   (@impl $( $A:ident ),+) => {
