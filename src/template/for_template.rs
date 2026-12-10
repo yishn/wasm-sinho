@@ -172,9 +172,12 @@ where
 
                 use_effect({
                   let arr = arr.clone();
+                  let key = key.clone();
 
                   move || {
-                    if *index.get() < arr.get().len() {
+                    if mutation_result.get().1.contains_key(&key)
+                      && *index.get() < arr.get().len()
+                    {
                       item_trigger_setter.set(());
                     }
                   }
