@@ -357,3 +357,17 @@ impl Component for PortalComponent {
     )
   }
 }
+
+#[derive(Props, Debug, Default, Clone, Copy)]
+pub struct SvgNamespaceComponent;
+
+impl Component for SvgNamespaceComponent {
+  fn render(self) -> impl Template {
+    h!(svg).children((
+      h!(circle),
+      h!(foreignObject).children(
+        h!(div).children(h!(svg).children(h!(circle))),
+      ),
+    ))
+  }
+}

@@ -103,7 +103,7 @@ pub struct ElementBuilder {
   element_updaters: Vec<Box<dyn Fn(&Node)>>,
   transparent: bool,
   children: Box<dyn Template>,
-  svg: bool,
+  children_svg: Option<bool>,
   set_prop_heuristic: bool,
 }
 
@@ -115,37 +115,44 @@ impl ElementBuilder {
       element_updaters: vec![],
       transparent: true,
       children: Box::new(()),
-      svg: false,
+      children_svg: None,
       set_prop_heuristic: true,
     }
   }
 
   /// Creates a builder for an HTML or SVG tag.
   pub fn tag(tag_name: &str) -> Self {
-    let renderer_state = use_renderer_state();
-    let svg = {
+    let children_svg = {
       if tag_name == "svg" {
-        true
+        Some(true)
+      } else if tag_name == "foreignObject" {
+        Some(false)
       } else {
-        renderer_state.get().svg
+        None
       }
     };
 
     Self {
       create_element: Box::new({
         let tag_name = tag_name.to_owned().into();
-        move || _create_element(&tag_name, svg)
+
+        move || {
+          let renderer_state = use_renderer_state();
+          let svg = {
+            if tag_name == "svg" {
+              true
+            } else {
+              renderer_state.get().svg
+            }
+          };
+
+          _create_element(&tag_name, svg)
+        }
       }),
       element_updaters: vec![],
       transparent: false,
       children: Box::new(()),
-      svg: {
-        if svg && tag_name == "foreignObject" {
-          false
-        } else {
-          svg
-        }
-      },
+      children_svg,
       set_prop_heuristic: true,
     }
   }
@@ -165,7 +172,7 @@ impl ElementBuilder {
       element_updaters: vec![],
       transparent: false,
       children: Box::new(()),
-      svg: false,
+      children_svg: None,
       set_prop_heuristic: false,
     }
   }
@@ -282,7 +289,7 @@ impl Template for ElementBuilder {
     provide_renderer_state(
       |state| RendererState {
         component_element: state.component_element.clone(),
-        svg: self.svg,
+        svg: self.children_svg.unwrap_or(state.svg),
         if_conditions: vec![].into(),
       },
       || {
