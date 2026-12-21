@@ -1,7 +1,7 @@
 use js_sys::Array;
 use sinho::{
   Component, ContextProp, EventOpts, EventProp, JsConversion, Prop, Props,
-  SignalLike, create_context, h,
+  SignalLike, Source, create_context, h,
   hooks::use_context,
   template::{Else, ElseIf, For, If, Portal, Style, Template},
 };
@@ -228,8 +228,8 @@ impl Default for KeyedConditional {
 
 impl Component for KeyedConditional {
   fn render(self) -> impl Template {
-    For::each(move || [self.value.get().is_some()], |value, _| *value)
-      .children(move |present, _| {
+    For::each(move || [self.value.get().is_some()], |value, _| *value).children(
+      move |present, _| {
         (
           If::new(present).children(
             h!(div).class(move || self.value.get().as_ref().unwrap().clone()),
@@ -239,7 +239,8 @@ impl Component for KeyedConditional {
             "empty"
           })),
         )
-      })
+      },
+    )
   }
 }
 
@@ -407,7 +408,7 @@ pub struct PortalComponent;
 impl Component for PortalComponent {
   fn render(self) -> impl Template {
     (
-      Portal::new(head()).children((
+      Portal::new(Source::new(head())).children((
         h!(p).children("first portal child"),
         h!(p).children("second portal child"),
       )),
@@ -423,9 +424,8 @@ impl Component for SvgNamespaceComponent {
   fn render(self) -> impl Template {
     h!(svg).children((
       h!(circle),
-      h!(foreignObject).children(
-        h!(div).children(h!(svg).children(h!(circle))),
-      ),
+      h!(foreignObject)
+        .children(h!(div).children(h!(svg).children(h!(circle)))),
     ))
   }
 }

@@ -1,6 +1,6 @@
 use super::{Portal, Template, TemplateNode, use_renderer_state};
 use crate::{
-  IntoSignalLike, SignalLike, h,
+  IntoSignalLike, SignalLike, Source, h,
   scope::{GenericSignalLike, use_effect_once},
 };
 use js_sys::{Function, JsString};
@@ -70,7 +70,7 @@ impl Template for Style {
       let style_el = h!(style).children(self.css.clone());
 
       if self.light {
-        Portal::new(head()).children(style_el).build()
+        Portal::new(Source::new(head())).children(style_el).build()
       } else {
         style_el.build()
       }
