@@ -1,5 +1,6 @@
 use crate::scope::{
-  GenericSignalLike, Signal, SignalLike, use_effect_with_deps, use_signal,
+  GenericSignalLike, Signal, SignalLike, use_priority_effect_with_deps,
+  use_signal,
 };
 use indexmap::IndexMap;
 use std::{hash::Hash, rc::Rc};
@@ -66,7 +67,7 @@ where
 {
   let (result, result_setter) = use_signal((vec![], IndexMap::new()));
 
-  use_effect_with_deps(
+  use_priority_effect_with_deps(
     {
       let arr = arr.clone();
 

@@ -80,6 +80,31 @@ mod tests {
   }
 
   #[test]
+  fn parent_priority_effect_disposes_queued_child_before_it_runs() {
+    let (source, set_source) = use_signal(true);
+    let child_runs = Rc::new(Cell::new(0));
+    let (_, parent) = use_subscope(|| {
+      let (_, child) = use_subscope(|| {
+        let child_runs = child_runs.clone();
+        use_priority_effect(move || {
+          source.get();
+          child_runs.set(child_runs.get() + 1);
+        });
+      });
+      let mut child = Some(child);
+      use_priority_effect(move || {
+        if !*source.get() {
+          drop(child.take());
+        }
+      });
+    });
+
+    set_source.set(false);
+    assert_eq!(child_runs.get(), 1);
+    drop(parent);
+  }
+
+  #[test]
   fn disposing_effect_unsubscribes_before_cleanup_updates() {
     let (source, set_source) = use_signal(0);
     let runs = Rc::new(Cell::new(0));

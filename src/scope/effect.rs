@@ -273,11 +273,20 @@ where
   use_effect_inner(f, false, None::<()>);
 }
 
-pub(super) fn use_priority_effect<C>(f: impl FnMut() -> C + 'static)
+pub(crate) fn use_priority_effect<C>(f: impl FnMut() -> C + 'static)
 where
   C: Cleanup + 'static,
 {
   use_effect_inner(f, true, None::<()>);
+}
+
+pub(crate) fn use_priority_effect_with_deps<C>(
+  f: impl FnMut() -> C + 'static,
+  deps: impl Deps,
+) where
+  C: Cleanup + 'static,
+{
+  use_effect_inner(f, true, Some(deps));
 }
 
 /// Registers an effect with an explicit set of tracked dependencies.

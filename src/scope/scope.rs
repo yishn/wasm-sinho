@@ -226,10 +226,15 @@ pub fn flush_batch() {
     // Run next effect
 
     let next_effect = GLOBAL_STATE.with_borrow_mut(|s| {
-      let next_effect = s
+      // Parent scopes must settle before effects in their child scopes.
+      let priority_index = s
         .curr_batch_priority_effects
-        .drain(0..1.min(s.curr_batch_priority_effects.len()))
-        .next()
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, effect)| effect.scope.0)
+        .map(|(index, _)| index);
+      let next_effect = priority_index
+        .map(|index| s.curr_batch_priority_effects.remove(index))
         .or_else(|| {
           s.curr_batch_effects
             .drain(0..1.min(s.curr_batch_effects.len()))

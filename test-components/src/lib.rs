@@ -213,6 +213,64 @@ impl Component for NestedIfUl {
   }
 }
 
+#[derive(Props, Debug, Clone, Copy)]
+pub struct KeyedConditional {
+  value: Prop<Option<String>>,
+}
+
+impl Default for KeyedConditional {
+  fn default() -> Self {
+    Self {
+      value: Prop::new(None).default_js_conversion().finish(),
+    }
+  }
+}
+
+impl Component for KeyedConditional {
+  fn render(self) -> impl Template {
+    For::each(move || [self.value.get().is_some()], |value, _| *value)
+      .children(move |present, _| {
+        (
+          If::new(present).children(
+            h!(div).class(move || self.value.get().as_ref().unwrap().clone()),
+          ),
+          Else::new().children(h!(span).class(move || {
+            assert!(self.value.get().is_none());
+            "empty"
+          })),
+        )
+      })
+  }
+}
+
+#[derive(Props, Debug, Clone, Copy)]
+pub struct IndexedStringUl {
+  list: Prop<StringVec>,
+}
+
+impl Default for IndexedStringUl {
+  fn default() -> Self {
+    Self {
+      list: Prop::new(StringVec::default())
+        .default_js_conversion()
+        .finish(),
+    }
+  }
+}
+
+impl Component for IndexedStringUl {
+  fn render(self) -> impl Template {
+    h!(ul).children(
+      For::each(self.list.map_ref(|list| &list.0), |item, _| {
+        item.split(':').next().unwrap().to_owned()
+      })
+      .children(|item, index| {
+        h!(li).children(move || format!("{}:{}", *index.get(), *item.get()))
+      }),
+    )
+  }
+}
+
 create_context! {
   static GREETING_CONTEXT: String = "Hello".to_string();
 }

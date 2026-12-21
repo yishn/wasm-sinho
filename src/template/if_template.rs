@@ -1,7 +1,10 @@
 use super::{Template, TemplateNode, create_anchor, use_renderer_state};
 use crate::{
   IntoSignalLike, SignalLike,
-  scope::{GenericSignalLike, use_effect_with_deps, use_memo_eq, use_subscope},
+  scope::{
+    GenericSignalLike, use_memo_eq, use_priority_effect_with_deps,
+    use_subscope,
+  },
 };
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::UnwrapThrowExt;
@@ -95,7 +98,7 @@ impl Template for ElseIf {
       TemplateNode::Fragment(subnodes.clone()),
     ]);
 
-    use_effect_with_deps(
+    use_priority_effect_with_deps(
       move || {
         let (_, handle) = use_subscope(|| {
           let mut before = anchor.clone();

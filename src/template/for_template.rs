@@ -6,8 +6,8 @@ use super::{
 use crate::{
   IntoSignalLike, SignalLike,
   scope::{
-    GenericSignalLike, ScopeHandle, Signal, SignalRef, use_effect,
-    use_effect_with_deps, use_signal, use_subscope,
+    GenericSignalLike, ScopeHandle, Signal, SignalRef, use_priority_effect,
+    use_priority_effect_with_deps, use_signal, use_subscope,
   },
 };
 use std::{
@@ -143,7 +143,7 @@ where
     let mutation_result =
       use_arr_mutation(self.arr.clone(), move |x, i| key_f(x, i));
 
-    use_effect_with_deps(
+    use_priority_effect_with_deps(
       move || {
         for mutation in &mutation_result.get().0 {
           match mutation {
@@ -170,7 +170,7 @@ where
                   index,
                 };
 
-                use_effect({
+                use_priority_effect({
                   let arr = arr.clone();
                   let key = key.clone();
 
@@ -183,7 +183,7 @@ where
                   }
                 });
 
-                use_effect({
+                use_priority_effect({
                   let key = key.clone();
 
                   move || {

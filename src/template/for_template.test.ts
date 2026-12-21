@@ -72,3 +72,41 @@ test("Fragment and If in For", async () => {
   assert.strictEqual(children().length, 4);
   assert.strictEqual(children()[3].textContent, "special");
 });
+
+test("keyed conditional disposes the old branch before updating bindings", async () => {
+  const el = new components.KeyedConditional();
+  el.value = "red";
+  document.body.append(el);
+
+  assert.strictEqual(el.shadowRoot!.querySelector("div")?.className, "red");
+  el.value = null;
+  assert.strictEqual(el.shadowRoot!.querySelector("div"), null);
+  assert.strictEqual(el.shadowRoot!.querySelector("span")?.className, "empty");
+  el.value = "blue";
+  assert.strictEqual(el.shadowRoot!.querySelector("span"), null);
+  assert.strictEqual(el.shadowRoot!.querySelector("div")?.className, "blue");
+});
+
+test("keyed items retain identity and correct indices and values", async () => {
+  const el = new components.IndexedStringUl();
+  document.body.append(el);
+  const items = () => [...el.shadowRoot!.querySelectorAll("li")];
+
+  el.list = ["a:one", "b:two", "c:three"];
+  const [a, b, c] = items();
+  el.list = ["c:THREE", "a:ONE", "b:TWO"];
+  assert.deepStrictEqual(items(), [c, a, b]);
+  assert.deepStrictEqual(items().map((item) => item.textContent), [
+    "0:c:THREE", "1:a:ONE", "2:b:TWO",
+  ]);
+
+  el.list = ["c:new", "a:new", "b:new"];
+  assert.deepStrictEqual(items(), [c, a, b]);
+  assert.deepStrictEqual(items().map((item) => item.textContent), [
+    "0:c:new", "1:a:new", "2:b:new",
+  ]);
+
+  el.list = ["b:last"];
+  assert.deepStrictEqual(items(), [b]);
+  assert.strictEqual(b.textContent, "0:b:last");
+});
